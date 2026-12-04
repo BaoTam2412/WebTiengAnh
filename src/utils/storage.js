@@ -1,6 +1,32 @@
 import { SAMPLE_DECKS } from '../data/sampleDecks';
 
 const STORAGE_KEY = 'vocaspark_study_sets_v1';
+const SETTINGS_KEY = 'vocaspark_settings_v1';
+
+const DEFAULT_SETTINGS = {
+  flashcardAutoAudio: true,
+  learnAutoAudio: true,
+};
+
+export function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export function saveSettings(nextSettings) {
+  try {
+    const merged = { ...loadSettings(), ...nextSettings };
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
+    return merged;
+  } catch {
+    return nextSettings;
+  }
+}
 
 export function loadDecks() {
   try {

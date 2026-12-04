@@ -39,6 +39,8 @@ const EMPTY_CARD_FORM = {
 export default function DeckDetail({
   deck,
   onBack,
+  onStartFlashcard,
+  onStartLearn,
   onEditDeck,
   onDeleteDeck,
   onAddCard,
@@ -184,7 +186,13 @@ export default function DeckDetail({
         <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <button
             type="button"
-            onClick={() => handleTriggerMode('Thẻ ghi nhớ', 'Giai đoạn 2')}
+            onClick={() => {
+              if (deck.cards.length === 0) {
+                setComingSoonMsg('Thêm ít nhất 1 từ vựng để bắt đầu học Thẻ ghi nhớ.');
+                return;
+              }
+              onStartFlashcard();
+            }}
             className="flex items-center gap-3 rounded-md border border-ink/15 bg-surface px-4 py-3 text-left transition hover:border-ink"
           >
             <Layers className="h-4 w-4 shrink-0 text-terracotta" />
@@ -196,7 +204,13 @@ export default function DeckDetail({
 
           <button
             type="button"
-            onClick={() => handleTriggerMode('Học', 'Giai đoạn 3')}
+            onClick={() => {
+              if (deck.cards.length === 0) {
+                setComingSoonMsg('Thêm ít nhất 1 từ vựng để bắt đầu chế độ Học.');
+                return;
+              }
+              onStartLearn();
+            }}
             className="flex items-center gap-3 rounded-md border border-ink/15 bg-surface px-4 py-3 text-left transition hover:border-ink"
           >
             <BookOpenCheck className="h-4 w-4 shrink-0 text-sage" />
