@@ -4,6 +4,7 @@ import {
   BookOpenCheck,
   Check,
   ClipboardCheck,
+  FileUp,
   Layers,
   Pencil,
   Plus,
@@ -13,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { speakEnglish } from '../../utils/speech';
+import BulkImportModal from './BulkImportModal';
 
 const STATUS_META = {
   mastered: {
@@ -44,12 +46,14 @@ export default function DeckDetail({
   onEditDeck,
   onDeleteDeck,
   onAddCard,
+  onBulkAddCards,
   onUpdateCard,
   onDeleteCard,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [newCard, setNewCard] = useState(EMPTY_CARD_FORM);
   const [addError, setAddError] = useState('');
 
@@ -246,17 +250,28 @@ export default function DeckDetail({
           Từ vựng ({deck.cards.length})
         </h2>
 
-        <button
-          type="button"
-          onClick={() => {
-            setShowAddForm((prev) => !prev);
-            setAddError('');
-          }}
-          className="inline-flex items-center gap-1.5 rounded-md bg-terracotta px-3.5 py-2 text-sm font-medium text-surface transition hover:bg-terracotta/90"
-        >
-          {showAddForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-          <span>{showAddForm ? 'Đóng' : 'Thêm từ mới'}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowImportModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-ink/15 bg-surface px-3.5 py-2 text-sm font-medium text-ink transition hover:border-ink/40"
+          >
+            <FileUp className="h-4 w-4" />
+            <span>+ Nhập</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowAddForm((prev) => !prev);
+              setAddError('');
+            }}
+            className="inline-flex items-center gap-1.5 rounded-md bg-terracotta px-3.5 py-2 text-sm font-medium text-surface transition hover:bg-terracotta/90"
+          >
+            {showAddForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            <span>{showAddForm ? 'Đóng' : 'Thêm từ mới'}</span>
+          </button>
+        </div>
       </section>
 
       {/* Add Card Form */}
@@ -587,11 +602,17 @@ export default function DeckDetail({
           </p>
           <p className="mt-1 text-xs text-muted">
             {deck.cards.length === 0
-              ? 'Nhấn "Thêm từ mới" để thêm từ đầu tiên.'
+              ? 'Nhấn "Thêm từ mới" hoặc "+ Nhập" để thêm nhiều từ cùng lúc.'
               : 'Thử xóa từ khóa tìm kiếm hoặc chọn Tất cả.'}
           </p>
         </div>
       )}
+
+      <BulkImportModal
+        isOpen={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        onImport={(cards) => onBulkAddCards(deck.id, cards)}
+      />
     </main>
   );
 }

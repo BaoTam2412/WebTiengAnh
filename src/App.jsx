@@ -94,6 +94,23 @@ export default function App() {
     );
   };
 
+  const handleBulkAddCards = (deckId, cardsList) => {
+    if (!cardsList || cardsList.length === 0) return;
+    const newCards = cardsList.map((item) => ({
+      id: createId('card'),
+      term: item.term,
+      phonetic: item.phonetic || '',
+      definition: item.definition,
+      example: item.example || '',
+      status: 'new',
+    }));
+    setDecks((prev) =>
+      prev.map((d) =>
+        d.id === deckId ? { ...d, cards: [...d.cards, ...newCards] } : d
+      )
+    );
+  };
+
   const handleUpdateCard = (deckId, cardId, updatedData) => {
     setDecks((prev) =>
       prev.map((d) => {
@@ -173,6 +190,7 @@ export default function App() {
               onEditDeck={handleOpenEditModal}
               onDeleteDeck={handleDeleteDeck}
               onAddCard={handleAddCard}
+              onBulkAddCards={handleBulkAddCards}
               onUpdateCard={handleUpdateCard}
               onDeleteCard={handleDeleteCard}
             />

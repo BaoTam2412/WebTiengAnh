@@ -28,6 +28,8 @@ export default function FlashcardMode({ deck, onExit, onUpdateCardStatus }) {
   const [queueIds, setQueueIds] = useState(() => deck.cards.map((c) => c.id));
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
+  const [hasFlippedCurrent, setHasFlippedCurrent] = useState(false);
+  const [flipNotice, setFlipNotice] = useState('');
   const [isFinished, setIsFinished] = useState(false);
   const [autoAudio, setAutoAudio] = useState(
     () => loadSettings().flashcardAutoAudio
@@ -60,6 +62,8 @@ export default function FlashcardMode({ deck, onExit, onUpdateCardStatus }) {
       setQueueIds(shouldShuffle ? shuffleIds(ids) : ids);
       setCurrentIndex(0);
       setIsFlipped(false);
+      setHasFlippedCurrent(false);
+      setFlipNotice('');
       setIsFinished(false);
     },
     [deck.cards]
@@ -67,37 +71,65 @@ export default function FlashcardMode({ deck, onExit, onUpdateCardStatus }) {
 
   const handleToggleFlip = useCallback(() => {
     if (isFinished || !currentCard) return;
-    setIsFlipped((prev) => !prev);
+    setIsFlipped((prev) => {
+      const next = !prev;
+      if (next) {
+        setHasFlippedCurrent(true);
+        setFlipNotice('');
+      }
+      return next;
+    });
   }, [isFinished, currentCard]);
 
   const handlePrev = useCallback(() => {
     if (isFinished || currentIndex <= 0) return;
     setCurrentIndex((prev) => prev - 1);
     setIsFlipped(false);
+    setHasFlippedCurrent(false);
+    setFlipNotice('');
   }, [isFinished, currentIndex]);
 
   const handleNext = useCallback(() => {
     if (isFinished || queueCards.length === 0) return;
+    if (!hasFlippedCurrent) {
+      setFlipNotice('Lật sang mặt định nghĩa trước khi chuyển thẻ mới.');
+      return;
+    }
     if (currentIndex < queueCards.length - 1) {
       setCurrentIndex((prev) => prev + 1);
       setIsFlipped(false);
+      setHasFlippedCurrent(false);
+      setFlipNotice('');
     } else {
       setIsFinished(true);
     }
-  }, [isFinished, currentIndex, queueCards.length]);
+  }, [isFinished, currentIndex, queueCards.length, hasFlippedCurrent]);
 
   const handleMarkStatus = useCallback(
     (status) => {
       if (!currentCard) return;
+      if (!hasFlippedCurrent) {
+        setFlipNotice('Lật sang mặt định nghĩa trước khi đánh dấu và chuyển thẻ.');
+        return;
+      }
       onUpdateCardStatus(deck.id, currentCard.id, status);
       if (currentIndex < queueCards.length - 1) {
         setCurrentIndex((prev) => prev + 1);
         setIsFlipped(false);
+        setHasFlippedCurrent(false);
+        setFlipNotice('');
       } else {
         setIsFinished(true);
       }
     },
-    [currentCard, currentIndex, deck.id, onUpdateCardStatus, queueCards.length]
+    [
+      currentCard,
+      currentIndex,
+      deck.id,
+      hasFlippedCurrent,
+      onUpdateCardStatus,
+      queueCards.length,
+    ]
   );
 
   const handleShuffle = () => {
@@ -105,6 +137,8 @@ export default function FlashcardMode({ deck, onExit, onUpdateCardStatus }) {
     setQueueIds((prev) => shuffleIds(prev));
     setCurrentIndex(0);
     setIsFlipped(false);
+    setHasFlippedCurrent(false);
+    setFlipNotice('');
     setIsFinished(false);
   };
 
@@ -382,6 +416,12 @@ export default function FlashcardMode({ deck, onExit, onUpdateCardStatus }) {
           />
 
           {/* Bottom Controls: Mark Status + Prev/Next */}
+          {flipNotice && (
+            <p className="mt-4 rounded-md border border-terracotta/30 bg-terracotta/10 px-3.5 py-2 text-center text-xs font-medium text-terracotta">
+              {flipNotice}
+            </p>
+          )}
+
           <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center justify-center gap-2">
               <button
@@ -397,7 +437,13 @@ export default function FlashcardMode({ deck, onExit, onUpdateCardStatus }) {
               <button
                 type="button"
                 onClick={handleNext}
-                className="inline-flex items-center gap-1 rounded-md border border-ink/15 bg-surface px-3.5 py-2 text-sm font-medium text-ink transition hover:border-ink/40"
+                disabled={!hasFlippedCurrent}
+                title={
+                  hasFlippedCurrent
+                    ? 'Sang thẻ tiếp theo'
+                    : 'Lật xem nghĩa trước khi chuyển thẻ'
+                }
+                className="inline-flex items-center gap-1 rounded-md border border-ink/15 bg-surface px-3.5 py-2 text-sm font-medium text-ink transition hover:border-ink/40 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <span>Sau</span>
                 <ChevronRight className="h-4 w-4" />
@@ -408,7 +454,13 @@ export default function FlashcardMode({ deck, onExit, onUpdateCardStatus }) {
               <button
                 type="button"
                 onClick={() => handleMarkStatus('learning')}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-terracotta/40 bg-terracotta/10 px-4 py-2 text-sm font-medium text-terracotta transition hover:bg-terracotta hover:text-surface sm:flex-none"
+                disabled={!hasFlippedCurrent}
+                title={
+                  hasFlippedCurrent
+                    ? 'Đánh dấu cần học lại'
+                    : 'Lật xem nghĩa trước khi đánh dấu'
+                }
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-terracotta/40 bg-terracotta/10 px-4 py-2 text-sm font-medium text-terracotta transition hover:bg-terracotta hover:text-surface disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-terracotta/10 disabled:hover:text-terracotta sm:flex-none"
               >
                 <X className="h-4 w-4" />
                 <span>Cần học lại</span>
@@ -417,7 +469,13 @@ export default function FlashcardMode({ deck, onExit, onUpdateCardStatus }) {
               <button
                 type="button"
                 onClick={() => handleMarkStatus('mastered')}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-sage/40 bg-sage/10 px-4 py-2 text-sm font-medium text-sage transition hover:bg-sage hover:text-surface sm:flex-none"
+                disabled={!hasFlippedCurrent}
+                title={
+                  hasFlippedCurrent
+                    ? 'Đánh dấu đã thuộc'
+                    : 'Lật xem nghĩa trước khi đánh dấu'
+                }
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-sage/40 bg-sage/10 px-4 py-2 text-sm font-medium text-sage transition hover:bg-sage hover:text-surface disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-sage/10 disabled:hover:text-sage sm:flex-none"
               >
                 <Check className="h-4 w-4" />
                 <span>Đã thuộc</span>
