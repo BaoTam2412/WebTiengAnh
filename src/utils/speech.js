@@ -7,8 +7,12 @@ export function speakEnglish(text, rate = 0.95) {
   }
   if (!text || !text.trim()) return false;
 
-  // Bỏ phần loại từ trong ngoặc đơn nếu có, ví dụ: "destructive (adj)" -> "destructive"
-  const cleanText = text.replace(/\([^)]*\)/g, '').trim();
+  // Bỏ tiền tố VD:/Ex: và phần ghi chú/dịch trong ngoặc đơn, ví dụ: "destructive (adj)" -> "destructive"
+  const cleanText = text
+    .replace(/^(vd|ví dụ|ex|example)\s*[:.-]\s*/gim, '')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
   if (!cleanText) return false;
 
   window.speechSynthesis.cancel();

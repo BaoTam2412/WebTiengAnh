@@ -112,13 +112,13 @@ export default function FlashcardCard({ card, isFlipped, onFlip }) {
           </div>
 
           <div className="my-auto flex flex-col items-center px-2 text-center">
-            <p className="text-xl font-medium leading-relaxed text-ink sm:text-2xl">
+            <p className="whitespace-pre-line text-xl font-medium leading-relaxed text-ink sm:text-2xl">
               {card.definition}
             </p>
 
             {card.example && (
               <div className="mt-5 flex max-w-lg items-start gap-2 rounded-md border border-ink/10 bg-paper px-4 py-3 text-left">
-                <p className="flex-1 text-sm italic leading-relaxed text-muted">
+                <p className="flex-1 whitespace-pre-line text-sm italic leading-relaxed text-muted">
                   {card.example}
                 </p>
                 <button

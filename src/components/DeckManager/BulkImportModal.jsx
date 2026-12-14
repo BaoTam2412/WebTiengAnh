@@ -5,6 +5,8 @@ function unescapeSeparator(value) {
   return value.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
 }
 
+const EXAMPLE_PREFIX_REGEX = /^(vd|ví dụ|ex|example)\s*[:.-]\s*/i;
+
 function parseBulkCards(rawText, termSepMode, customTermSep, cardSepMode, customCardSep) {
   if (!rawText.trim()) return [];
 
@@ -24,12 +26,35 @@ function parseBulkCards(rawText, termSepMode, customTermSep, cardSepMode, custom
 
   if (!cardSep || !termSep) return [];
 
-  const blocks = rawText.split(cardSep);
+  const blocks = rawText.replace(/\r\n/g, '\n').split(cardSep);
   const parsed = [];
+  let inExampleSection = false;
 
   blocks.forEach((block) => {
     const cleaned = block.trim();
     if (!cleaned) return;
+
+    const hasTermSep = cleaned.includes(termSep);
+
+    // Nếu phân tách thẻ theo dòng mới và dòng này không có ký tự phân tách thuật ngữ/định nghĩa
+    // => coi như dòng nối tiếp (ví dụ: dòng "VD: ..." hoặc dòng dịch ví dụ) của thẻ ngay trước đó
+    if (cardSepMode === 'newline' && !hasTermSep && parsed.length > 0) {
+      const lastCard = parsed[parsed.length - 1];
+      if (EXAMPLE_PREFIX_REGEX.test(cleaned)) {
+        const exampleContent = cleaned.replace(EXAMPLE_PREFIX_REGEX, '').trim();
+        lastCard.example = lastCard.example
+          ? `${lastCard.example}\n${exampleContent}`
+          : exampleContent;
+        inExampleSection = true;
+      } else if (inExampleSection) {
+        lastCard.example = lastCard.example
+          ? `${lastCard.example}\n${cleaned}`
+          : cleaned;
+      } else {
+        lastCard.definition = `${lastCard.definition}\n${cleaned}`;
+      }
+      return;
+    }
 
     const parts = cleaned.split(termSep);
     const term = (parts[0] || '').trim();
@@ -39,6 +64,7 @@ function parseBulkCards(rawText, termSepMode, customTermSep, cardSepMode, custom
 
     if (term && definition) {
       parsed.push({ term, definition, phonetic, example });
+      inExampleSection = Boolean(example);
     }
   });
 
@@ -267,7 +293,16 @@ export default function BulkImportModal({ isOpen, onClose, onImport }) {
                         </span>
                       )}
                     </div>
-                    <div className="text-ink">{item.definition}</div>
+                    <div className="space-y-1">
+                      <div className="whitespace-pre-line text-ink">
+                        {item.definition}
+                      </div>
+                      {item.example && (
+                        <div className="whitespace-pre-line border-l-2 border-ink/15 pl-2 text-xs italic text-muted">
+                          VD: {item.example}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>

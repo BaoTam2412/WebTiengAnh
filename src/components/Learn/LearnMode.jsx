@@ -666,7 +666,7 @@ export default function LearnMode({ deck, onExit, onUpdateCardStatus }) {
                     )}
 
                     {currentCard.example && (
-                      <p className="mt-2 text-xs italic text-muted">
+                      <p className="mt-2 whitespace-pre-line text-xs italic text-muted">
                         {currentCard.example}
                       </p>
                     )}

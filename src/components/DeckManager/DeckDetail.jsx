@@ -541,12 +541,12 @@ export default function DeckDetail({
                 {/* Back: Vietnamese Meaning + Example */}
                 <div className="flex flex-1 flex-col justify-between gap-3 md:flex-row md:items-start">
                   <div className="flex-1">
-                    <p className="text-sm font-medium leading-relaxed text-ink">
+                    <p className="whitespace-pre-line text-sm font-medium leading-relaxed text-ink">
                       {card.definition}
                     </p>
                     {card.example && (
                       <div className="mt-2 flex items-start gap-2 border-l-2 border-ink/15 pl-3">
-                        <p className="flex-1 text-xs italic leading-relaxed text-muted">
+                        <p className="flex-1 whitespace-pre-line text-xs italic leading-relaxed text-muted">
                           {card.example}
                         </p>
                         <button
