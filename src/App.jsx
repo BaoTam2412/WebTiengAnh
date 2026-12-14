@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, BookOpen } from 'lucide-react';
 import Navbar from './components/Layout/Navbar';
 import HomeView from './components/DeckManager/HomeView';
 import DeckDetail from './components/DeckManager/DeckDetail';
@@ -11,14 +12,15 @@ import {
   resetToSampleDecks,
   saveDecks,
 } from './utils/storage';
+import { buildDeckPath, useRouter } from './utils/router';
 
 export default function App() {
   const [decks, setDecks] = useState(() => loadDecks());
-  const [activeDeckId, setActiveDeckId] = useState(null);
-  const [viewMode, setViewMode] = useState('detail'); // 'detail' | 'flashcard' | 'learn'
   const [selectedCategory, setSelectedCategory] = useState('Tất cả');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingDeck, setEditingDeck] = useState(null);
+
+  const { route, navigate } = useRouter();
 
   useEffect(() => {
     saveDecks(decks);
@@ -29,7 +31,24 @@ export default function App() {
     return ['Tất cả', ...unique];
   }, [decks]);
 
-  const activeDeck = decks.find((d) => d.id === activeDeckId) || null;
+  const activeDeck = route.deckId
+    ? decks.find((d) => d.id === route.deckId) || null
+    : null;
+
+  // Đồng bộ tiêu đề tab trình duyệt theo từng trang riêng
+  useEffect(() => {
+    if (!activeDeck) {
+      document.title = 'Sổ Từ Vựng — Học Tiếng Anh';
+      return;
+    }
+    if (route.page === 'flashcard') {
+      document.title = `Thẻ ghi nhớ: ${activeDeck.title} — Sổ Từ Vựng`;
+    } else if (route.page === 'learn') {
+      document.title = `Học: ${activeDeck.title} — Sổ Từ Vựng`;
+    } else {
+      document.title = `${activeDeck.title} — Sổ Từ Vựng`;
+    }
+  }, [activeDeck, route.page]);
 
   const handleOpenCreateModal = () => {
     setEditingDeck(null);
@@ -58,8 +77,7 @@ export default function App() {
         cards: [],
       };
       setDecks((prev) => [newDeck, ...prev]);
-      setActiveDeckId(newDeck.id);
-      setViewMode('detail');
+      navigate(buildDeckPath(newDeck.id));
     }
     setIsModalOpen(false);
     setEditingDeck(null);
@@ -69,9 +87,8 @@ export default function App() {
     const confirmed = window.confirm(`Xóa bộ thẻ "${deck.title}"?`);
     if (!confirmed) return;
     setDecks((prev) => prev.filter((d) => d.id !== deck.id));
-    if (activeDeckId === deck.id) {
-      setActiveDeckId(null);
-      setViewMode('detail');
+    if (route.deckId === deck.id) {
+      navigate('/', { replace: true });
     }
   };
 
@@ -149,44 +166,128 @@ export default function App() {
     );
   };
 
-  return (
-    <div className="min-h-screen bg-paper text-ink lg:flex">
-      <Navbar
-        decks={decks}
-        activeDeckId={activeDeckId}
-        categories={categories}
-        selectedCategory={selectedCategory}
-        onSelectCategory={setSelectedCategory}
-        onGoHome={() => {
-          setActiveDeckId(null);
-          setViewMode('detail');
-        }}
-        onCreateDeck={handleOpenCreateModal}
-      />
+  const isHomePage = route.page === 'home';
 
-      <div className="min-w-0 flex-1">
-        {activeDeck ? (
-          viewMode === 'flashcard' ? (
+  return (
+    <>
+      {isHomePage ? (
+        /* Trang chủ: bố cục 2 cột giữ nguyên */
+        <div className="min-h-screen bg-paper text-ink lg:flex">
+          <Navbar
+            decks={decks}
+            activeDeckId={null}
+            categories={categories}
+            selectedCategory={selectedCategory}
+            onSelectCategory={setSelectedCategory}
+            onGoHome={() => navigate('/')}
+            onCreateDeck={handleOpenCreateModal}
+          />
+
+          <div className="min-w-0 flex-1">
+            <HomeView
+              decks={decks}
+              selectedCategory={selectedCategory}
+              onSelectDeck={(id) => navigate(buildDeckPath(id))}
+              onCreateDeck={handleOpenCreateModal}
+              onEditDeck={handleOpenEditModal}
+              onDeleteDeck={handleDeleteDeck}
+              onResetSamples={handleResetSamples}
+            />
+          </div>
+        </div>
+      ) : (
+        /* Trang riêng biệt cho từng bộ thẻ / chế độ học */
+        <div className="min-h-screen bg-paper text-ink">
+          <header className="sticky top-0 z-20 border-b border-ink/15 bg-paper/95">
+            <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-5 sm:px-8">
+              <div className="flex min-w-0 items-center gap-3">
+                <a
+                  href="/"
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) {
+                      return;
+                    }
+                    e.preventDefault();
+                    navigate('/');
+                  }}
+                  className="inline-flex shrink-0 items-center gap-2 text-ink transition hover:text-terracotta"
+                >
+                  <span className="flex h-7 w-7 items-center justify-center rounded-md border border-ink/15 bg-surface">
+                    <BookOpen className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="font-serif text-lg font-semibold">
+                    Sổ Từ Vựng
+                  </span>
+                </a>
+
+                {activeDeck && (
+                  <>
+                    <span className="text-muted">/</span>
+                    <span className="truncate text-sm text-muted">
+                      {activeDeck.title}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <a
+                href="/"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) {
+                    return;
+                  }
+                  e.preventDefault();
+                  navigate('/');
+                }}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-ink/15 bg-surface px-3 py-1.5 text-xs font-medium text-ink transition hover:border-ink/40"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Trang chủ</span>
+              </a>
+            </div>
+          </header>
+
+          {!activeDeck ? (
+            <main className="mx-auto max-w-xl px-5 py-16 text-center">
+              <div className="rounded-md border border-ink/15 bg-surface p-8">
+                <h1 className="font-serif text-2xl font-semibold text-ink">
+                  Không tìm thấy bộ thẻ này
+                </h1>
+                <p className="mt-2 text-sm text-muted">
+                  Bộ thẻ có thể đã bị xóa hoặc đường dẫn không đúng.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate('/')}
+                  className="mt-5 inline-flex items-center gap-1.5 rounded-md bg-terracotta px-4 py-2 text-sm font-medium text-surface hover:bg-terracotta/90"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>Về trang chủ</span>
+                </button>
+              </div>
+            </main>
+          ) : route.page === 'flashcard' ? (
             <FlashcardMode
               deck={activeDeck}
-              onExit={() => setViewMode('detail')}
+              onExit={() => navigate(buildDeckPath(activeDeck.id))}
               onUpdateCardStatus={handleUpdateCardStatus}
             />
-          ) : viewMode === 'learn' ? (
+          ) : route.page === 'learn' ? (
             <LearnMode
               deck={activeDeck}
-              onExit={() => setViewMode('detail')}
+              onExit={() => navigate(buildDeckPath(activeDeck.id))}
               onUpdateCardStatus={handleUpdateCardStatus}
             />
           ) : (
             <DeckDetail
               deck={activeDeck}
-              onBack={() => {
-                setActiveDeckId(null);
-                setViewMode('detail');
-              }}
-              onStartFlashcard={() => setViewMode('flashcard')}
-              onStartLearn={() => setViewMode('learn')}
+              onBack={() => navigate('/')}
+              onStartFlashcard={() =>
+                navigate(buildDeckPath(activeDeck.id, 'flashcard'))
+              }
+              onStartLearn={() =>
+                navigate(buildDeckPath(activeDeck.id, 'learn'))
+              }
               onEditDeck={handleOpenEditModal}
               onDeleteDeck={handleDeleteDeck}
               onAddCard={handleAddCard}
@@ -194,22 +295,9 @@ export default function App() {
               onUpdateCard={handleUpdateCard}
               onDeleteCard={handleDeleteCard}
             />
-          )
-        ) : (
-          <HomeView
-            decks={decks}
-            selectedCategory={selectedCategory}
-            onSelectDeck={(id) => {
-              setActiveDeckId(id);
-              setViewMode('detail');
-            }}
-            onCreateDeck={handleOpenCreateModal}
-            onEditDeck={handleOpenEditModal}
-            onDeleteDeck={handleDeleteDeck}
-            onResetSamples={handleResetSamples}
-          />
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       <DeckFormModal
         isOpen={isModalOpen}
@@ -220,6 +308,6 @@ export default function App() {
         }}
         onSubmit={handleSubmitDeckModal}
       />
-    </div>
+    </>
   );
 }

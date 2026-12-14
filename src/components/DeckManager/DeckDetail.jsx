@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import {
-  ArrowLeft,
   BookOpenCheck,
   Check,
   ClipboardCheck,
@@ -134,47 +133,37 @@ export default function DeckDetail({
 
   return (
     <main className="mx-auto max-w-5xl px-5 py-8 sm:px-8 lg:py-10">
-      {/* Top Bar */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 rounded-md border border-ink/15 bg-surface px-3 py-1.5 text-sm font-medium text-ink transition hover:border-ink/40"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Danh sách bộ thẻ</span>
-        </button>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onEditDeck(deck)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-ink/15 bg-surface px-3 py-1.5 text-sm font-medium text-ink transition hover:border-ink/40"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-            <span>Sửa bộ thẻ</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onDeleteDeck(deck)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-terracotta/30 bg-surface px-3 py-1.5 text-sm font-medium text-terracotta transition hover:bg-terracotta/10"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>Xóa</span>
-          </button>
-        </div>
-      </div>
-
       {/* Deck Header */}
       <section className="mb-8 border-b border-ink/15 pb-7">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-          <span className="rounded-sm border border-ink/15 bg-surface px-2 py-0.5 font-medium text-ink">
-            {deck.category || 'Khác'}
-          </span>
-          <span>•</span>
-          <span>
-            {deck.cards.length} từ • Đã thuộc {masteredCount}
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+            <span className="rounded-sm border border-ink/15 bg-surface px-2 py-0.5 font-medium text-ink">
+              {deck.category || 'Khác'}
+            </span>
+            <span>•</span>
+            <span>
+              {deck.cards.length} từ • Đã thuộc {masteredCount}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onEditDeck(deck)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-ink/15 bg-surface px-3 py-1.5 text-sm font-medium text-ink transition hover:border-ink/40"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              <span>Sửa bộ thẻ</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onDeleteDeck(deck)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-terracotta/30 bg-surface px-3 py-1.5 text-sm font-medium text-terracotta transition hover:bg-terracotta/10"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Xóa</span>
+            </button>
+          </div>
         </div>
 
         <h1 className="mt-3 font-serif text-3xl font-semibold tracking-tight text-ink">

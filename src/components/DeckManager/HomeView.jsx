@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { buildDeckPath } from '../../utils/router';
 
 export default function HomeView({
   decks,
@@ -68,10 +69,17 @@ export default function HomeView({
             const progress = total > 0 ? Math.round((mastered / total) * 100) : 0;
 
             return (
-              <article
+              <a
                 key={deck.id}
-                onClick={() => onSelectDeck(deck.id)}
-                className="group flex cursor-pointer flex-col justify-between rounded-md border border-ink/15 bg-surface p-5 transition hover:border-ink/40"
+                href={buildDeckPath(deck.id)}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) {
+                    return;
+                  }
+                  e.preventDefault();
+                  onSelectDeck(deck.id);
+                }}
+                className="group flex cursor-pointer flex-col justify-between rounded-md border border-ink/15 bg-surface p-5 text-left transition hover:border-ink/40"
               >
                 <div>
                   <div className="mb-3 flex items-center justify-between gap-2">
@@ -83,6 +91,7 @@ export default function HomeView({
                       <button
                         type="button"
                         onClick={(e) => {
+                          e.preventDefault();
                           e.stopPropagation();
                           onEditDeck(deck);
                         }}
@@ -94,6 +103,7 @@ export default function HomeView({
                       <button
                         type="button"
                         onClick={(e) => {
+                          e.preventDefault();
                           e.stopPropagation();
                           onDeleteDeck(deck);
                         }}
@@ -130,7 +140,7 @@ export default function HomeView({
                     />
                   </div>
                 </div>
-              </article>
+              </a>
             );
           })}
         </section>
