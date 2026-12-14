@@ -42,10 +42,10 @@ function buildHintText(term) {
     .join('  ');
 }
 
-function buildQueue(cards, mode) {
+function buildQueue(cards, mode, totalDeckCount = cards.length) {
   if (!cards.length) return [];
   const shuffled = shuffleArray(cards);
-  const canDoMcq = cards.length >= 2;
+  const canDoMcq = totalDeckCount >= 2;
 
   if (mode === 'mcq' && canDoMcq) {
     return shuffled.map((c) => ({ cardId: c.id, type: 'mcq' }));
@@ -70,9 +70,12 @@ export default function LearnMode({ deck, onExit, onUpdateCardStatus }) {
   );
   const [showSettings, setShowSettings] = useState(false);
 
-  const [queue, setQueue] = useState(() => buildQueue(deck.cards, 'mixed'));
+  const [queue, setQueue] = useState(() =>
+    buildQueue(deck.cards, 'mixed', deck.cards.length)
+  );
+  const [sessionCardCount, setSessionCardCount] = useState(deck.cards.length);
   const [totalSteps, setTotalSteps] = useState(
-    () => buildQueue(deck.cards, 'mixed').length
+    () => buildQueue(deck.cards, 'mixed', deck.cards.length).length
   );
   const [completedSteps, setCompletedSteps] = useState(0);
   const [firstTryCorrect, setFirstTryCorrect] = useState(0);
@@ -123,9 +126,10 @@ export default function LearnMode({ deck, onExit, onUpdateCardStatus }) {
   }, [currentItem, feedback]);
 
   const restartSession = useCallback(
-    (nextMode = questionMode) => {
-      const nextQueue = buildQueue(deck.cards, nextMode);
+    (nextMode = questionMode, targetCards = deck.cards) => {
+      const nextQueue = buildQueue(targetCards, nextMode, deck.cards.length);
       setQuestionMode(nextMode);
+      setSessionCardCount(targetCards.length);
       setQueue(nextQueue);
       setTotalSteps(nextQueue.length);
       setCompletedSteps(0);
@@ -430,7 +434,7 @@ export default function LearnMode({ deck, onExit, onUpdateCardStatus }) {
             Hoàn thành vòng học
           </p>
           <h2 className="mt-1.5 font-serif text-3xl font-semibold text-ink">
-            Đã hoàn thành {deck.cards.length} từ vựng
+            Đã hoàn thành {sessionCardCount} từ vựng
           </h2>
           <p className="mt-2 text-sm text-muted">
             Trả lời đúng ngay lần đầu: {firstTryCorrect} / {totalSteps} câu (
@@ -477,18 +481,34 @@ export default function LearnMode({ deck, onExit, onUpdateCardStatus }) {
           )}
 
           <div className="mt-7 flex flex-wrap items-center gap-2.5">
+            {missedCardsList.length > 0 && (
+              <button
+                type="button"
+                onClick={() => restartSession(questionMode, missedCardsList)}
+                className="inline-flex items-center gap-1.5 rounded-md bg-terracotta px-4 py-2 text-sm font-medium text-surface hover:bg-terracotta/90"
+              >
+                <RotateCcw className="h-4 w-4" />
+                <span>Học lại {missedCardsList.length} từ đã nhầm</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => restartSession(questionMode)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-terracotta px-4 py-2 text-sm font-medium text-surface hover:bg-terracotta/90"
+              onClick={() => restartSession(questionMode, deck.cards)}
+              className={`inline-flex items-center gap-1.5 rounded-md px-4 py-2 text-sm font-medium transition ${
+                missedCardsList.length > 0
+                  ? 'border border-ink/15 bg-paper text-ink hover:border-ink/40'
+                  : 'bg-terracotta text-surface hover:bg-terracotta/90'
+              }`}
             >
               <RotateCcw className="h-4 w-4" />
-              <span>Học lại</span>
+              <span>
+                {missedCardsList.length > 0 ? 'Học lại tất cả' : 'Học lại'}
+              </span>
             </button>
             <button
               type="button"
               onClick={onExit}
-              className="rounded-md border border-ink/15 bg-paper px-4 py-2 text-sm font-medium text-ink hover:border-ink/40"
+              className="rounded-md border border-ink/15 bg-surface px-4 py-2 text-sm font-medium text-muted hover:text-ink"
             >
               Về chi tiết bộ thẻ
             </button>

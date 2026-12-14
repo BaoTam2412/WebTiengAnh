@@ -35,6 +35,19 @@ export default function App() {
     ? decks.find((d) => d.id === route.deckId) || null
     : null;
 
+  const touchDeckOpened = (deckId) => {
+    const now = new Date().toISOString();
+    setDecks((prev) =>
+      prev.map((d) => (d.id === deckId ? { ...d, lastOpenedAt: now } : d))
+    );
+  };
+
+  // Cập nhật thời điểm mở gần nhất khi truy cập trực tiếp bằng URL / tab mới
+  useEffect(() => {
+    if (!route.deckId) return;
+    touchDeckOpened(route.deckId);
+  }, [route.deckId]);
+
   // Đồng bộ tiêu đề tab trình duyệt theo từng trang riêng
   useEffect(() => {
     if (!activeDeck) {
@@ -74,6 +87,7 @@ export default function App() {
         description,
         category,
         createdAt: new Date().toISOString(),
+        lastOpenedAt: new Date().toISOString(),
         cards: [],
       };
       setDecks((prev) => [newDeck, ...prev]);
@@ -187,7 +201,10 @@ export default function App() {
             <HomeView
               decks={decks}
               selectedCategory={selectedCategory}
-              onSelectDeck={(id) => navigate(buildDeckPath(id))}
+              onSelectDeck={(id) => {
+                touchDeckOpened(id);
+                navigate(buildDeckPath(id));
+              }}
               onCreateDeck={handleOpenCreateModal}
               onEditDeck={handleOpenEditModal}
               onDeleteDeck={handleDeleteDeck}

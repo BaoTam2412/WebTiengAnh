@@ -1,6 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { ArrowUpDown, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { buildDeckPath } from '../../utils/router';
+import { loadSettings, saveSettings } from '../../utils/storage';
+
+const SORT_OPTIONS = [
+  { id: 'recent', label: 'Vừa mở gần đây' },
+  { id: 'title-asc', label: 'Tiêu đề (A → Z)' },
+  { id: 'title-desc', label: 'Tiêu đề (Z → A)' },
+];
 
 export default function HomeView({
   decks,
@@ -12,10 +19,16 @@ export default function HomeView({
   onResetSamples,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState(() => loadSettings().homeSortBy || 'recent');
+
+  const handleChangeSort = (nextSort) => {
+    setSortBy(nextSort);
+    saveSettings({ homeSortBy: nextSort });
+  };
 
   const filteredDecks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return decks.filter((deck) => {
+    const matched = decks.filter((deck) => {
       const matchCategory =
         selectedCategory === 'Tất cả' ||
         (deck.category || 'Khác') === selectedCategory;
@@ -31,7 +44,26 @@ export default function HomeView({
         )
       );
     });
-  }, [decks, searchQuery, selectedCategory]);
+
+    return [...matched].sort((a, b) => {
+      if (sortBy === 'title-asc') {
+        return a.title.localeCompare(b.title, 'vi', {
+          numeric: true,
+          sensitivity: 'base',
+        });
+      }
+      if (sortBy === 'title-desc') {
+        return b.title.localeCompare(a.title, 'vi', {
+          numeric: true,
+          sensitivity: 'base',
+        });
+      }
+      // 'recent': ưu tiên bộ thẻ vừa bấm mở gần nhất, sau đó tới thời điểm tạo
+      const timeA = Date.parse(a.lastOpenedAt || a.createdAt || 0) || 0;
+      const timeB = Date.parse(b.lastOpenedAt || b.createdAt || 0) || 0;
+      return timeB - timeA;
+    });
+  }, [decks, searchQuery, selectedCategory, sortBy]);
 
   return (
     <main className="mx-auto max-w-5xl px-5 py-8 sm:px-8 lg:py-10">
@@ -46,15 +78,36 @@ export default function HomeView({
           </h1>
         </div>
 
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm bộ thẻ hoặc từ..."
-            className="w-full rounded-md border border-ink/15 bg-surface py-2 pl-9 pr-3 text-sm text-ink placeholder:text-muted outline-none transition focus:border-ink"
-          />
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="relative flex items-center">
+            <ArrowUpDown className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-muted" />
+            <select
+              aria-label="Sắp xếp bộ thẻ"
+              value={sortBy}
+              onChange={(e) => handleChangeSort(e.target.value)}
+              className="w-full cursor-pointer appearance-none rounded-md border border-ink/15 bg-surface py-2 pl-8 pr-7 text-sm text-ink outline-none transition hover:border-ink/40 focus:border-ink sm:w-auto"
+            >
+              {SORT_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <span className="pointer-events-none absolute right-2.5 text-[10px] text-muted">
+              ▾
+            </span>
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm bộ thẻ hoặc từ..."
+              className="w-full rounded-md border border-ink/15 bg-surface py-2 pl-9 pr-3 text-sm text-ink placeholder:text-muted outline-none transition focus:border-ink"
+            />
+          </div>
         </div>
       </header>
 

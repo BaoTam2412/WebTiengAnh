@@ -6,6 +6,7 @@ const SETTINGS_KEY = 'vocaspark_settings_v1';
 const DEFAULT_SETTINGS = {
   flashcardAutoAudio: true,
   learnAutoAudio: true,
+  homeSortBy: 'recent',
 };
 
 export function loadSettings() {
