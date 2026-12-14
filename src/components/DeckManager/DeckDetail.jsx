@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   BookOpenCheck,
   Check,
+  CheckSquare,
   ClipboardCheck,
   FileUp,
   Layers,
@@ -48,11 +49,14 @@ export default function DeckDetail({
   onBulkAddCards,
   onUpdateCard,
   onDeleteCard,
+  onBulkDeleteCards,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [showAddForm, setShowAddForm] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [isSelectMode, setIsSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [newCard, setNewCard] = useState(EMPTY_CARD_FORM);
   const [addError, setAddError] = useState('');
 
@@ -79,6 +83,55 @@ export default function DeckDetail({
   }, [deck.cards, searchQuery, statusFilter]);
 
   const masteredCount = deck.cards.filter((c) => c.status === 'mastered').length;
+
+  const visibleIds = useMemo(
+    () => filteredCards.map((c) => c.id),
+    [filteredCards]
+  );
+
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+
+  const toggleSelectMode = () => {
+    setIsSelectMode((prev) => {
+      if (prev) setSelectedIds(new Set());
+      return !prev;
+    });
+    setEditingCardId(null);
+  };
+
+  const toggleSelectCard = (cardId) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(cardId)) {
+        next.delete(cardId);
+      } else {
+        next.add(cardId);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        visibleIds.forEach((id) => next.delete(id));
+      } else {
+        visibleIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  };
+
+  const handleConfirmBulkDelete = () => {
+    if (selectedIds.size === 0) return;
+    const deleted = onBulkDeleteCards(deck.id, Array.from(selectedIds));
+    if (deleted) {
+      setSelectedIds(new Set());
+      setIsSelectMode(false);
+    }
+  };
 
   const handleTriggerMode = (modeName, stageLabel) => {
     setComingSoonMsg(`Chế độ "${modeName}" sẽ làm ở ${stageLabel}.`);
@@ -239,7 +292,22 @@ export default function DeckDetail({
           Từ vựng ({deck.cards.length})
         </h2>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {deck.cards.length > 0 && (
+            <button
+              type="button"
+              onClick={toggleSelectMode}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3.5 py-2 text-sm font-medium transition ${
+                isSelectMode
+                  ? 'border-ink bg-ink text-surface'
+                  : 'border-ink/15 bg-surface text-ink hover:border-ink/40'
+              }`}
+            >
+              <CheckSquare className="h-4 w-4" />
+              <span>{isSelectMode ? 'Xong' : 'Chọn nhiều'}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setShowImportModal(true)}
@@ -405,6 +473,45 @@ export default function DeckDetail({
         </div>
       )}
 
+      {/* Bulk Select Action Bar */}
+      {isSelectMode && filteredCards.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-ink/25 bg-surface px-4 py-2.5">
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-ink">
+            <input
+              type="checkbox"
+              checked={allVisibleSelected}
+              onChange={toggleSelectAllVisible}
+              className="h-4 w-4 cursor-pointer accent-terracotta"
+            />
+            <span>
+              Chọn tất cả ({filteredCards.length})
+              {selectedIds.size > 0 ? ` • Đã chọn ${selectedIds.size}` : ''}
+            </span>
+          </label>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleSelectMode}
+              className="rounded-md border border-ink/15 bg-paper px-3 py-1.5 text-xs font-medium text-ink hover:border-ink/40"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmBulkDelete}
+              disabled={selectedIds.size === 0}
+              className="inline-flex items-center gap-1.5 rounded-md bg-terracotta px-3.5 py-1.5 text-xs font-medium text-surface transition hover:bg-terracotta/90 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>
+                Xóa đã chọn{selectedIds.size > 0 ? ` (${selectedIds.size})` : ''}
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Dictionary-style Flat Card List */}
       {filteredCards.length > 0 ? (
         <div className="divide-y divide-ink/15 rounded-md border border-ink/15 bg-surface">
@@ -493,31 +600,55 @@ export default function DeckDetail({
               );
             }
 
+            const isSelected = selectedIds.has(card.id);
+
             return (
               <div
                 key={card.id}
-                className="flex flex-col gap-4 p-4 sm:p-5 md:flex-row md:items-start"
+                onClick={isSelectMode ? () => toggleSelectCard(card.id) : undefined}
+                className={`flex flex-col gap-4 p-4 sm:p-5 md:flex-row md:items-start ${
+                  isSelectMode
+                    ? isSelected
+                      ? 'cursor-pointer bg-terracotta/5'
+                      : 'cursor-pointer hover:bg-paper/60'
+                    : ''
+                }`}
               >
                 {/* Front: English Term (Serif) + Phonetic */}
                 <div className="flex-1 md:max-w-[36%] md:border-r md:border-ink/10 md:pr-5">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-xs text-muted">{index + 1}.</span>
-                        <h3 className="font-serif text-xl font-semibold text-ink">
-                          {card.term}
-                        </h3>
-                      </div>
-                      {card.phonetic && (
-                        <p className="mt-0.5 text-xs text-muted">
-                          {card.phonetic}
-                        </p>
+                    <div className="flex items-start gap-3">
+                      {isSelectMode && (
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectCard(card.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label={`Chọn ${card.term}`}
+                          className="mt-1.5 h-4 w-4 shrink-0 cursor-pointer accent-terracotta"
+                        />
                       )}
+                      <div>
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-xs text-muted">{index + 1}.</span>
+                          <h3 className="font-serif text-xl font-semibold text-ink">
+                            {card.term}
+                          </h3>
+                        </div>
+                        {card.phonetic && (
+                          <p className="mt-0.5 text-xs text-muted">
+                            {card.phonetic}
+                          </p>
+                        )}
+                      </div>
                     </div>
 
                     <button
                       type="button"
-                      onClick={() => speakEnglish(card.term)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        speakEnglish(card.term);
+                      }}
                       className="shrink-0 rounded-md border border-ink/15 bg-paper p-1.5 text-ink transition hover:border-terracotta hover:text-terracotta"
                       title="Nghe phát âm"
                       aria-label={`Phát âm ${card.term}`}
@@ -561,7 +692,10 @@ export default function DeckDetail({
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => startEditCard(card)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          startEditCard(card);
+                        }}
                         className="rounded-md p-1.5 text-muted transition hover:bg-paper hover:text-ink"
                         title="Sửa từ"
                       >
@@ -569,7 +703,10 @@ export default function DeckDetail({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onDeleteCard(deck.id, card.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteCard(deck.id, card.id);
+                        }}
                         className="rounded-md p-1.5 text-muted transition hover:bg-terracotta/10 hover:text-terracotta"
                         title="Xóa từ"
                       >

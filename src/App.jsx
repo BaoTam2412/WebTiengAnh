@@ -180,6 +180,23 @@ export default function App() {
     );
   };
 
+  const handleBulkDeleteCards = (deckId, cardIds) => {
+    if (!cardIds || cardIds.length === 0) return;
+    const confirmed = window.confirm(
+      `Xóa ${cardIds.length} từ đã chọn khỏi bộ thẻ?`
+    );
+    if (!confirmed) return false;
+    const idSet = new Set(cardIds);
+    setDecks((prev) =>
+      prev.map((d) =>
+        d.id === deckId
+          ? { ...d, cards: d.cards.filter((c) => !idSet.has(c.id)) }
+          : d
+      )
+    );
+    return true;
+  };
+
   const isHomePage = route.page === 'home';
 
   return (
@@ -311,6 +328,7 @@ export default function App() {
               onBulkAddCards={handleBulkAddCards}
               onUpdateCard={handleUpdateCard}
               onDeleteCard={handleDeleteCard}
+              onBulkDeleteCards={handleBulkDeleteCards}
             />
           )}
         </div>
