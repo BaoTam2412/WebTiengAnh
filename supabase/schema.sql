@@ -1,0 +1,99 @@
+-- ============================================================
+-- Sổ Từ Vựng — Supabase PostgreSQL Schema & Row Level Security
+-- Chạy toàn bộ file này 1 lần trong Supabase Dashboard -> SQL Editor
+-- ============================================================
+
+-- 1. Bảng bộ thẻ (decks)
+create table if not exists public.decks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  title text not null,
+  description text not null default '',
+  category text not null default 'Khác',
+  created_at timestamptz not null default now(),
+  last_opened_at timestamptz not null default now()
+);
+
+-- 2. Bảng từ vựng (cards)
+create table if not exists public.cards (
+  id uuid primary key default gen_random_uuid(),
+  deck_id uuid not null references public.decks (id) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  term text not null,
+  phonetic text not null default '',
+  definition text not null,
+  example text not null default '',
+  status text not null default 'new' check (status in ('new', 'learning', 'mastered')),
+  position integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+-- 3. Indexes tối ưu truy vấn theo user và deck
+create index if not exists idx_decks_user_last_opened
+  on public.decks (user_id, last_opened_at desc);
+
+create index if not exists idx_cards_deck_position
+  on public.cards (deck_id, position asc, created_at asc);
+
+create index if not exists idx_cards_user_id
+  on public.cards (user_id);
+
+-- 4. Cấp quyền truy cập bảng cho role authenticated + Bật Row Level Security (RLS)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.decks to authenticated;
+grant select, insert, update, delete on public.cards to authenticated;
+
+alter table public.decks enable row level security;
+alter table public.cards enable row level security;
+
+-- 5. Chính sách phân quyền cho bảng decks (chỉ chủ sở hữu được đọc/sửa/xóa)
+drop policy if exists "decks_select_own" on public.decks;
+create policy "decks_select_own"
+  on public.decks for select
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+drop policy if exists "decks_insert_own" on public.decks;
+create policy "decks_insert_own"
+  on public.decks for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "decks_update_own" on public.decks;
+create policy "decks_update_own"
+  on public.decks for update
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "decks_delete_own" on public.decks;
+create policy "decks_delete_own"
+  on public.decks for delete
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+-- 6. Chính sách phân quyền cho bảng cards (chỉ chủ sở hữu được đọc/sửa/xóa)
+drop policy if exists "cards_select_own" on public.cards;
+create policy "cards_select_own"
+  on public.cards for select
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+drop policy if exists "cards_insert_own" on public.cards;
+create policy "cards_insert_own"
+  on public.cards for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "cards_update_own" on public.cards;
+create policy "cards_update_own"
+  on public.cards for update
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "cards_delete_own" on public.cards;
+create policy "cards_delete_own"
+  on public.cards for delete
+  to authenticated
+  using ((select auth.uid()) = user_id);

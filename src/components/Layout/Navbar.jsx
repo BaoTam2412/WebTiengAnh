@@ -1,6 +1,7 @@
-import { BookOpen, Folder, Plus } from 'lucide-react';
+import { BookOpen, Folder, LogOut, Plus } from 'lucide-react';
 
 export default function Navbar({
+  user,
   decks,
   activeDeckId,
   categories,
@@ -8,6 +9,7 @@ export default function Navbar({
   onSelectCategory,
   onGoHome,
   onCreateDeck,
+  onSignOut,
 }) {
   const totalCards = decks.reduce((sum, d) => sum + d.cards.length, 0);
   const masteredCards = decks.reduce(
@@ -15,11 +17,14 @@ export default function Navbar({
     0
   );
 
+  const displayName =
+    user?.user_metadata?.full_name || user?.email || 'Tài khoản';
+
   return (
     <aside className="w-full shrink-0 border-b border-ink/15 bg-paper lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:flex-col lg:justify-between lg:border-b-0 lg:border-r">
       <div className="p-5 lg:p-6">
         {/* Wordmark */}
-        <div className="flex items-center justify-between lg:block">
+        <div className="flex items-center justify-between gap-2 lg:block">
           <button
             type="button"
             onClick={onGoHome}
@@ -33,15 +38,26 @@ export default function Navbar({
             </span>
           </button>
 
-          {/* Mobile Create Button */}
-          <button
-            type="button"
-            onClick={onCreateDeck}
-            className="inline-flex items-center gap-1.5 rounded-md bg-terracotta px-3 py-1.5 text-xs font-medium text-surface transition hover:bg-terracotta/90 lg:hidden"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Tạo bộ thẻ</span>
-          </button>
+          {/* Mobile Create + Sign Out */}
+          <div className="flex items-center gap-1.5 lg:hidden">
+            <button
+              type="button"
+              onClick={onCreateDeck}
+              className="inline-flex items-center gap-1.5 rounded-md bg-terracotta px-3 py-1.5 text-xs font-medium text-surface transition hover:bg-terracotta/90"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Tạo bộ thẻ</span>
+            </button>
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="rounded-md border border-ink/15 bg-surface p-1.5 text-muted hover:text-ink"
+              title="Đăng xuất"
+              aria-label="Đăng xuất"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
 
         {/* Desktop Create Button */}
@@ -93,7 +109,7 @@ export default function Navbar({
         </nav>
       </div>
 
-      {/* Compact Study Summary at bottom of Sidebar */}
+      {/* Study Summary & Account at bottom of Sidebar */}
       <div className="hidden border-t border-ink/15 p-6 lg:block">
         <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
           Tiến độ chung
@@ -104,6 +120,27 @@ export default function Navbar({
         <p className="mt-0.5 text-xs text-sage">
           Đã thuộc {masteredCards}/{totalCards} từ
         </p>
+
+        {user && (
+          <div className="mt-5 border-t border-ink/10 pt-4">
+            <p className="truncate text-xs font-medium text-ink" title={user.email}>
+              {displayName}
+            </p>
+            {user.email && displayName !== user.email && (
+              <p className="truncate text-[11px] text-muted" title={user.email}>
+                {user.email}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-terracotta"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Đăng xuất</span>
+            </button>
+          </div>
+        )}
       </div>
     </aside>
   );

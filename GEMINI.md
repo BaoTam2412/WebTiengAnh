@@ -3,7 +3,7 @@
 ## 1. Tech Stack
 - Framework: React (Vite) + JavaScript (hoặc TypeScript nếu cần).
 - Styling: Tailwind CSS + Lucide React (cho icon).
-- State & Storage: Lưu trữ dữ liệu học tập bằng `localStorage` trước (chưa cần backend phức tạp).
+- State, Auth & Database: Xác thực tài khoản (Email/Mật khẩu + Google OAuth) và lưu trữ dữ liệu bộ thẻ/từ vựng trên **Supabase (PostgreSQL + Row Level Security)** để đồng bộ đa thiết bị; `localStorage` chỉ dùng cho tùy chọn giao diện nhẹ.
 - Audio: Dùng Web Speech API (`window.speechSynthesis`) có sẵn của trình duyệt để phát âm từ vựng tiếng Anh.
 
 ## 2. Coding Standards

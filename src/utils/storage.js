@@ -2,6 +2,7 @@ import { SAMPLE_DECKS } from '../data/sampleDecks';
 
 const STORAGE_KEY = 'vocaspark_study_sets_v1';
 const SETTINGS_KEY = 'vocaspark_settings_v1';
+const MIGRATED_PREFIX = 'vocaspark_migrated_v1_';
 
 const DEFAULT_SETTINGS = {
   flashcardAutoAudio: true,
@@ -63,4 +64,33 @@ export function resetToSampleDecks() {
 
 export function createId(prefix = 'id') {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function getLegacyLocalDecks() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((d) => d && d.title) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function isLocalDecksMigrated(userId) {
+  if (!userId) return true;
+  try {
+    return localStorage.getItem(`${MIGRATED_PREFIX}${userId}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markLocalDecksMigrated(userId) {
+  if (!userId) return;
+  try {
+    localStorage.setItem(`${MIGRATED_PREFIX}${userId}`, '1');
+  } catch {
+    // ignore storage errors
+  }
 }

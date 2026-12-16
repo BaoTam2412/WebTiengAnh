@@ -4,6 +4,10 @@ export function parseRoute(pathname) {
   const clean = (pathname || '/').replace(/\/+$/, '') || '/';
   const parts = clean.split('/').filter(Boolean);
 
+  if (parts[0] === 'login') {
+    return { page: 'login', deckId: null };
+  }
+
   if (parts[0] === 'deck' && parts[1]) {
     const deckId = decodeURIComponent(parts[1]);
     const sub = parts[2];

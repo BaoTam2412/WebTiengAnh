@@ -1,30 +1,95 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BookOpen } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, BookOpen, CloudUpload, LogOut, X } from 'lucide-react';
 import Navbar from './components/Layout/Navbar';
 import HomeView from './components/DeckManager/HomeView';
 import DeckDetail from './components/DeckManager/DeckDetail';
 import DeckFormModal from './components/DeckManager/DeckFormModal';
 import FlashcardMode from './components/Flashcard/FlashcardMode';
 import LearnMode from './components/Learn/LearnMode';
+import AuthPage from './components/Auth/AuthPage';
+import { useAuth } from './contexts/AuthContext';
+import { SAMPLE_DECKS } from './data/sampleDecks';
 import {
-  createId,
-  loadDecks,
-  resetToSampleDecks,
-  saveDecks,
+  addCardInDb,
+  bulkAddCardsInDb,
+  bulkDeleteCardsInDb,
+  createDeckInDb,
+  deleteCardInDb,
+  deleteDeckInDb,
+  fetchUserDecks,
+  importDecksToDb,
+  touchDeckOpenedInDb,
+  updateCardInDb,
+  updateCardStatusInDb,
+  updateDeckInDb,
+} from './services/deckService';
+import {
+  getLegacyLocalDecks,
+  isLocalDecksMigrated,
+  markLocalDecksMigrated,
 } from './utils/storage';
 import { buildDeckPath, useRouter } from './utils/router';
 
 export default function App() {
-  const [decks, setDecks] = useState(() => loadDecks());
+  const { user, loading: authLoading, signOut } = useAuth();
+  const { route, navigate } = useRouter();
+
+  const [decks, setDecks] = useState([]);
+  const [decksLoading, setDecksLoading] = useState(false);
+  const [dbError, setDbError] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Tất cả');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingDeck, setEditingDeck] = useState(null);
 
-  const { route, navigate } = useRouter();
+  const [legacyDecks, setLegacyDecks] = useState([]);
+  const [migrating, setMigrating] = useState(false);
 
+  // Chuyển về trang chủ nếu đã đăng nhập mà đang đứng ở /login
   useEffect(() => {
-    saveDecks(decks);
-  }, [decks]);
+    if (user && route.page === 'login') {
+      navigate('/', { replace: true });
+    }
+  }, [user, route.page, navigate]);
+
+  // Tải danh sách bộ thẻ của tài khoản từ Supabase
+  useEffect(() => {
+    if (!user) {
+      setDecks([]);
+      setLegacyDecks([]);
+      setDbError('');
+      return;
+    }
+
+    let isCancelled = false;
+    setDecksLoading(true);
+    setDbError('');
+
+    fetchUserDecks(user.id)
+      .then((rows) => {
+        if (!isCancelled) {
+          setDecks(rows);
+        }
+      })
+      .catch((err) => {
+        if (!isCancelled) {
+          setDbError(err?.message || 'Không thể tải dữ liệu từ cơ sở dữ liệu.');
+        }
+      })
+      .finally(() => {
+        if (!isCancelled) setDecksLoading(false);
+      });
+
+    if (!isLocalDecksMigrated(user.id)) {
+      const local = getLegacyLocalDecks();
+      setLegacyDecks(local);
+    } else {
+      setLegacyDecks([]);
+    }
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [user]);
 
   const categories = useMemo(() => {
     const unique = Array.from(new Set(decks.map((d) => d.category || 'Khác')));
@@ -35,21 +100,29 @@ export default function App() {
     ? decks.find((d) => d.id === route.deckId) || null
     : null;
 
-  const touchDeckOpened = (deckId) => {
+  const touchDeckOpened = useCallback((deckId) => {
     const now = new Date().toISOString();
     setDecks((prev) =>
       prev.map((d) => (d.id === deckId ? { ...d, lastOpenedAt: now } : d))
     );
-  };
+    touchDeckOpenedInDb(deckId, now).catch(() => {
+      // Bỏ qua lỗi phụ khi cập nhật thời gian mở
+    });
+  }, []);
 
-  // Cập nhật thời điểm mở gần nhất khi truy cập trực tiếp bằng URL / tab mới
+  // Cập nhật thời điểm mở gần nhất khi vào trực tiếp bằng URL / tab mới
   useEffect(() => {
-    if (!route.deckId) return;
+    if (!user || !route.deckId || decksLoading) return;
+    if (!decks.some((d) => d.id === route.deckId)) return;
     touchDeckOpened(route.deckId);
-  }, [route.deckId]);
+  }, [user, route.deckId, decksLoading, touchDeckOpened]);
 
-  // Đồng bộ tiêu đề tab trình duyệt theo từng trang riêng
+  // Đồng bộ tiêu đề tab trình duyệt
   useEffect(() => {
+    if (!user) {
+      document.title = 'Đăng nhập — Sổ Từ Vựng';
+      return;
+    }
     if (!activeDeck) {
       document.title = 'Sổ Từ Vựng — Học Tiếng Anh';
       return;
@@ -61,7 +134,37 @@ export default function App() {
     } else {
       document.title = `${activeDeck.title} — Sổ Từ Vựng`;
     }
-  }, [activeDeck, route.page]);
+  }, [user, activeDeck, route.page]);
+
+  const handleMigrateLegacyDecks = async () => {
+    if (!user || legacyDecks.length === 0 || migrating) return;
+    setMigrating(true);
+    setDbError('');
+    try {
+      const imported = await importDecksToDb(user.id, legacyDecks);
+      setDecks((prev) => [...imported, ...prev]);
+      markLocalDecksMigrated(user.id);
+      setLegacyDecks([]);
+    } catch (err) {
+      setDbError(err?.message || 'Không thể đồng bộ dữ liệu cũ lên tài khoản.');
+    } finally {
+      setMigrating(false);
+    }
+  };
+
+  const handleDismissLegacyBanner = () => {
+    if (user) markLocalDecksMigrated(user.id);
+    setLegacyDecks([]);
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+      navigate('/login', { replace: true });
+    } catch (err) {
+      setDbError(err?.message || 'Không thể đăng xuất.');
+    }
+  };
 
   const handleOpenCreateModal = () => {
     setEditingDeck(null);
@@ -73,76 +176,114 @@ export default function App() {
     setIsModalOpen(true);
   };
 
-  const handleSubmitDeckModal = ({ title, description, category }) => {
-    if (editingDeck) {
-      setDecks((prev) =>
-        prev.map((d) =>
-          d.id === editingDeck.id ? { ...d, title, description, category } : d
-        )
-      );
-    } else {
-      const newDeck = {
-        id: createId('deck'),
-        title,
-        description,
-        category,
-        createdAt: new Date().toISOString(),
-        lastOpenedAt: new Date().toISOString(),
-        cards: [],
-      };
-      setDecks((prev) => [newDeck, ...prev]);
-      navigate(buildDeckPath(newDeck.id));
+  const handleSubmitDeckModal = async ({ title, description, category }) => {
+    if (!user) return;
+    setDbError('');
+    try {
+      if (editingDeck) {
+        await updateDeckInDb(editingDeck.id, { title, description, category });
+        setDecks((prev) =>
+          prev.map((d) =>
+            d.id === editingDeck.id ? { ...d, title, description, category } : d
+          )
+        );
+      } else {
+        const newDeck = await createDeckInDb(user.id, {
+          title,
+          description,
+          category,
+        });
+        setDecks((prev) => [newDeck, ...prev]);
+        navigate(buildDeckPath(newDeck.id));
+      }
+      setIsModalOpen(false);
+      setEditingDeck(null);
+    } catch (err) {
+      setDbError(err?.message || 'Không thể lưu bộ thẻ.');
     }
-    setIsModalOpen(false);
-    setEditingDeck(null);
   };
 
-  const handleDeleteDeck = (deck) => {
+  const handleDeleteDeck = async (deck) => {
     const confirmed = window.confirm(`Xóa bộ thẻ "${deck.title}"?`);
     if (!confirmed) return;
+    setDbError('');
+    const prevDecks = decks;
     setDecks((prev) => prev.filter((d) => d.id !== deck.id));
     if (route.deckId === deck.id) {
       navigate('/', { replace: true });
     }
+    try {
+      await deleteDeckInDb(deck.id);
+    } catch (err) {
+      setDecks(prevDecks);
+      setDbError(err?.message || 'Không thể xóa bộ thẻ.');
+    }
   };
 
-  const handleResetSamples = () => {
-    const samples = resetToSampleDecks();
-    setDecks(samples);
-    setSelectedCategory('Tất cả');
+  const handleResetSamples = async () => {
+    if (!user) return;
+    setDbError('');
+    setDecksLoading(true);
+    try {
+      const imported = await importDecksToDb(user.id, SAMPLE_DECKS);
+      setDecks((prev) => [...imported, ...prev]);
+      setSelectedCategory('Tất cả');
+    } catch (err) {
+      setDbError(err?.message || 'Không thể tạo bộ thẻ mẫu.');
+    } finally {
+      setDecksLoading(false);
+    }
   };
 
-  const handleAddCard = (deckId, cardData) => {
-    const newCard = {
-      id: createId('card'),
-      ...cardData,
-      status: 'new',
-    };
-    setDecks((prev) =>
-      prev.map((d) =>
-        d.id === deckId ? { ...d, cards: [...d.cards, newCard] } : d
-      )
-    );
+  const handleAddCard = async (deckId, cardData) => {
+    if (!user) return;
+    setDbError('');
+    const targetDeck = decks.find((d) => d.id === deckId);
+    const nextPosition = targetDeck ? targetDeck.cards.length : 0;
+    try {
+      const createdCard = await addCardInDb(
+        user.id,
+        deckId,
+        cardData,
+        nextPosition
+      );
+      setDecks((prev) =>
+        prev.map((d) =>
+          d.id === deckId ? { ...d, cards: [...d.cards, createdCard] } : d
+        )
+      );
+    } catch (err) {
+      setDbError(err?.message || 'Không thể thêm từ vựng.');
+    }
   };
 
-  const handleBulkAddCards = (deckId, cardsList) => {
-    if (!cardsList || cardsList.length === 0) return;
-    const newCards = cardsList.map((item) => ({
-      id: createId('card'),
-      term: item.term,
-      phonetic: item.phonetic || '',
-      definition: item.definition,
-      example: item.example || '',
-      status: 'new',
-    }));
-    setDecks((prev) =>
-      prev.map((d) =>
-        d.id === deckId ? { ...d, cards: [...d.cards, ...newCards] } : d
-      )
-    );
+  const handleBulkAddCards = async (deckId, cardsList) => {
+    if (!user || !cardsList || cardsList.length === 0) return;
+    setDbError('');
+    const targetDeck = decks.find((d) => d.id === deckId);
+    const startPosition = targetDeck ? targetDeck.cards.length : 0;
+    try {
+      const createdCards = await bulkAddCardsInDb(
+        user.id,
+        deckId,
+        cardsList,
+        startPosition
+      );
+      setDecks((prev) =>
+        prev.map((d) =>
+          d.id === deckId
+            ? { ...d, cards: [...d.cards, ...createdCards] }
+            : d
+        )
+      );
+    } catch (err) {
+      setDbError(err?.message || 'Không thể nhập hàng loạt từ vựng.');
+    }
   };
 
-  const handleUpdateCard = (deckId, cardId, updatedData) => {
+  const handleUpdateCard = async (deckId, cardId, updatedData) => {
+    setDbError('');
+    const prevDecks = decks;
     setDecks((prev) =>
       prev.map((d) => {
         if (d.id !== deckId) return d;
@@ -154,6 +295,12 @@ export default function App() {
         };
       })
     );
+    try {
+      await updateCardInDb(cardId, updatedData);
+    } catch (err) {
+      setDecks(prevDecks);
+      setDbError(err?.message || 'Không thể cập nhật từ vựng.');
+    }
   };
 
   const handleUpdateCardStatus = (deckId, cardId, status) => {
@@ -166,11 +313,16 @@ export default function App() {
         };
       })
     );
+    updateCardStatusInDb(cardId, status).catch((err) => {
+      setDbError(err?.message || 'Không thể lưu tiến độ từ vựng.');
+    });
   };
 
-  const handleDeleteCard = (deckId, cardId) => {
+  const handleDeleteCard = async (deckId, cardId) => {
     const confirmed = window.confirm('Xóa từ này khỏi bộ thẻ?');
     if (!confirmed) return;
+    setDbError('');
+    const prevDecks = decks;
     setDecks((prev) =>
       prev.map((d) =>
         d.id === deckId
@@ -178,14 +330,22 @@ export default function App() {
           : d
       )
     );
+    try {
+      await deleteCardInDb(cardId);
+    } catch (err) {
+      setDecks(prevDecks);
+      setDbError(err?.message || 'Không thể xóa từ vựng.');
+    }
   };
 
   const handleBulkDeleteCards = (deckId, cardIds) => {
-    if (!cardIds || cardIds.length === 0) return;
+    if (!cardIds || cardIds.length === 0) return false;
     const confirmed = window.confirm(
       `Xóa ${cardIds.length} từ đã chọn khỏi bộ thẻ?`
     );
     if (!confirmed) return false;
+    setDbError('');
+    const prevDecks = decks;
     const idSet = new Set(cardIds);
     setDecks((prev) =>
       prev.map((d) =>
@@ -194,17 +354,56 @@ export default function App() {
           : d
       )
     );
+    bulkDeleteCardsInDb(cardIds).catch((err) => {
+      setDecks(prevDecks);
+      setDbError(err?.message || 'Không thể xóa hàng loạt từ vựng.');
+    });
     return true;
   };
 
-  const isHomePage = route.page === 'home';
+  // Trạng thái đang kiểm tra phiên đăng nhập
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-paper text-sm text-muted">
+        Đang kiểm tra tài khoản...
+      </div>
+    );
+  }
+
+  // Chưa đăng nhập -> hiển thị trang Đăng nhập / Tạo tài khoản
+  if (!user) {
+    return <AuthPage />;
+  }
+
+  const isHomePage = route.page === 'home' || route.page === 'login';
+  const legacyCardCount = legacyDecks.reduce(
+    (sum, d) => sum + (d.cards?.length || 0),
+    0
+  );
 
   return (
     <>
+      {dbError && (
+        <div className="border-b border-terracotta/40 bg-terracotta/10 px-5 py-2.5 text-xs font-medium text-terracotta">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+            <span>{dbError}</span>
+            <button
+              type="button"
+              onClick={() => setDbError('')}
+              className="rounded-sm p-0.5 hover:bg-terracotta/15"
+              aria-label="Đóng thông báo lỗi"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {isHomePage ? (
         /* Trang chủ: bố cục 2 cột giữ nguyên */
         <div className="min-h-screen bg-paper text-ink lg:flex">
           <Navbar
+            user={user}
             decks={decks}
             activeDeckId={null}
             categories={categories}
@@ -212,21 +411,67 @@ export default function App() {
             onSelectCategory={setSelectedCategory}
             onGoHome={() => navigate('/')}
             onCreateDeck={handleOpenCreateModal}
+            onSignOut={handleSignOut}
           />
 
           <div className="min-w-0 flex-1">
-            <HomeView
-              decks={decks}
-              selectedCategory={selectedCategory}
-              onSelectDeck={(id) => {
-                touchDeckOpened(id);
-                navigate(buildDeckPath(id));
-              }}
-              onCreateDeck={handleOpenCreateModal}
-              onEditDeck={handleOpenEditModal}
-              onDeleteDeck={handleDeleteDeck}
-              onResetSamples={handleResetSamples}
-            />
+            {legacyDecks.length > 0 && (
+              <div className="mx-auto max-w-5xl px-5 pt-6 sm:px-8">
+                <div className="flex flex-col justify-between gap-3 rounded-md border border-terracotta/40 bg-surface p-4 sm:flex-row sm:items-center">
+                  <div className="flex items-start gap-2.5">
+                    <CloudUpload className="mt-0.5 h-4 w-4 shrink-0 text-terracotta" />
+                    <div>
+                      <p className="text-sm font-medium text-ink">
+                        Phát hiện {legacyDecks.length} bộ thẻ ({legacyCardCount}{' '}
+                        từ) lưu trên máy này
+                      </p>
+                      <p className="text-xs text-muted">
+                        Đẩy lên tài khoản để đồng bộ với điện thoại và các thiết
+                        bị khác.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDismissLegacyBanner}
+                      disabled={migrating}
+                      className="rounded-md border border-ink/15 bg-paper px-3 py-1.5 text-xs font-medium text-muted hover:text-ink"
+                    >
+                      Bỏ qua
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleMigrateLegacyDecks}
+                      disabled={migrating}
+                      className="rounded-md bg-terracotta px-3.5 py-1.5 text-xs font-medium text-surface hover:bg-terracotta/90 disabled:opacity-50"
+                    >
+                      {migrating ? 'Đang đồng bộ...' : 'Đồng bộ lên tài khoản'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {decksLoading ? (
+              <main className="mx-auto max-w-5xl px-5 py-16 text-center text-sm text-muted sm:px-8">
+                Đang tải danh sách bộ thẻ...
+              </main>
+            ) : (
+              <HomeView
+                decks={decks}
+                selectedCategory={selectedCategory}
+                onSelectDeck={(id) => {
+                  touchDeckOpened(id);
+                  navigate(buildDeckPath(id));
+                }}
+                onCreateDeck={handleOpenCreateModal}
+                onEditDeck={handleOpenEditModal}
+                onDeleteDeck={handleDeleteDeck}
+                onResetSamples={handleResetSamples}
+              />
+            )}
           </div>
         </div>
       ) : (
@@ -264,31 +509,47 @@ export default function App() {
                 )}
               </div>
 
-              <a
-                href="/"
-                onClick={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) {
-                    return;
-                  }
-                  e.preventDefault();
-                  navigate('/');
-                }}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-ink/15 bg-surface px-3 py-1.5 text-xs font-medium text-ink transition hover:border-ink/40"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Trang chủ</span>
-              </a>
+              <div className="flex shrink-0 items-center gap-2">
+                <a
+                  href="/"
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) {
+                      return;
+                    }
+                    e.preventDefault();
+                    navigate('/');
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-ink/15 bg-surface px-3 py-1.5 text-xs font-medium text-ink transition hover:border-ink/40"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Trang chủ</span>
+                </a>
+
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="rounded-md border border-ink/15 bg-surface p-1.5 text-muted transition hover:border-ink/40 hover:text-terracotta"
+                  title="Đăng xuất"
+                  aria-label="Đăng xuất"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           </header>
 
-          {!activeDeck ? (
+          {decksLoading ? (
+            <main className="mx-auto max-w-xl px-5 py-16 text-center text-sm text-muted">
+              Đang tải bộ thẻ...
+            </main>
+          ) : !activeDeck ? (
             <main className="mx-auto max-w-xl px-5 py-16 text-center">
               <div className="rounded-md border border-ink/15 bg-surface p-8">
                 <h1 className="font-serif text-2xl font-semibold text-ink">
                   Không tìm thấy bộ thẻ này
                 </h1>
                 <p className="mt-2 text-sm text-muted">
-                  Bộ thẻ có thể đã bị xóa hoặc đường dẫn không đúng.
+                  Bộ thẻ có thể đã bị xóa hoặc thuộc về tài khoản khác.
                 </p>
                 <button
                   type="button"
