@@ -148,11 +148,29 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
   const [selectedOptionId, setSelectedOptionId] = useState(null);
   const [typedAnswer, setTypedAnswer] = useState('');
   const [showHint, setShowHint] = useState(false);
-  const [feedback, setFeedback] = useState(null); // { isCorrect, userAnswer, gaveUp }
+  const [feedback, setFeedback] = useState(null); // { isCorrect, userAnswer, gaveUp, overridden }
+  const [cardAnimKey, setCardAnimKey] = useState(0);
+  const [isExiting, setIsExiting] = useState(false);
+  const [autoAdvanceSec, setAutoAdvanceSec] = useState(0);
 
   const inputRef = useRef(null);
   const hasInteractedRef = useRef(false);
   const localUpdatedAtRef = useRef(initialSaved?.updatedAt || 0);
+  const deckCardsRef = useRef(deck.cards);
+  deckCardsRef.current = deck.cards;
+  const isExitingRef = useRef(false);
+  const exitTimerRef = useRef(null);
+  const autoTimerRef = useRef(null);
+  const countdownIntervalRef = useRef(null);
+
+  const clearTransitionTimers = useCallback(() => {
+    window.clearTimeout(exitTimerRef.current);
+    window.clearTimeout(autoTimerRef.current);
+    window.clearInterval(countdownIntervalRef.current);
+    exitTimerRef.current = null;
+    autoTimerRef.current = null;
+    countdownIntervalRef.current = null;
+  }, []);
 
   const cardsById = useMemo(() => {
     const map = new Map();
@@ -164,14 +182,17 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
   const currentCard = currentItem ? cardsById.get(currentItem.cardId) : null;
   const isFinished = queue.length === 0;
 
-  // Generate 4 MCQ choices for the current card
+  // Giữ cố định 4 đáp án cho từng câu hỏi (chỉ sinh lại khi sang câu mới, không xáo trộn lại khi cập nhật trạng thái từ)
   const mcqOptions = useMemo(() => {
-    if (!currentItem || currentItem.type !== 'mcq' || !currentCard) return [];
+    if (!currentItem || currentItem.type !== 'mcq') return [];
+    const cardsSnapshot = deckCardsRef.current;
+    const target = cardsSnapshot.find((c) => c.id === currentItem.cardId);
+    if (!target) return [];
     const others = shuffleArray(
-      deck.cards.filter((c) => c.id !== currentCard.id)
+      cardsSnapshot.filter((c) => c.id !== target.id)
     ).slice(0, 3);
-    return shuffleArray([currentCard, ...others]);
-  }, [currentItem, currentCard, deck.cards]);
+    return shuffleArray([target, ...others]);
+  }, [currentItem]);
 
   // Tải tiến trình mới hơn từ Supabase nếu người dùng học dở ở trình duyệt/thiết bị khác
   useEffect(() => {
@@ -235,14 +256,15 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
     initialSaved,
   ]);
 
-  // Cancel speech on unmount
+  // Cancel speech and timers on unmount
   useEffect(() => {
     return () => {
+      clearTransitionTimers();
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
     };
-  }, []);
+  }, [clearTransitionTimers]);
 
   // Auto-focus written input when moving to a new written question
   useEffect(() => {
@@ -253,6 +275,10 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
 
   const restartSession = useCallback(
     (nextMode = questionMode, targetCards = deck.cards) => {
+      clearTransitionTimers();
+      isExitingRef.current = false;
+      setIsExiting(false);
+      setAutoAdvanceSec(0);
       hasInteractedRef.current = true;
       const nextQueue = buildQueue(targetCards, nextMode, deck.cards.length);
       setQuestionMode(nextMode);
@@ -267,8 +293,9 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
       setTypedAnswer('');
       setShowHint(false);
       setFeedback(null);
+      setCardAnimKey((k) => k + 1);
     },
-    [deck.cards, questionMode]
+    [clearTransitionTimers, deck.cards, questionMode]
   );
 
   const handleToggleAutoAudio = () => {
@@ -339,38 +366,82 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
 
   const handleOverrideCorrect = () => {
     if (!feedback || feedback.isCorrect) return;
-    setFeedback((prev) => (prev ? { ...prev, isCorrect: true } : prev));
+    setFeedback((prev) =>
+      prev ? { ...prev, isCorrect: true, overridden: true } : prev
+    );
   };
 
   const handleContinue = useCallback(() => {
-    if (!currentItem || !currentCard || !feedback) return;
+    if (!currentItem || !currentCard || !feedback || isExitingRef.current) return;
 
-    const rest = queue.slice(1);
-    if (feedback.isCorrect) {
-      setCompletedSteps((prev) => prev + 1);
-      const hasMoreStepsForCard = rest.some(
-        (item) => item.cardId === currentCard.id
-      );
-      if (!hasMoreStepsForCard) {
-        onUpdateCardStatus(deck.id, currentCard.id, 'mastered');
+    clearTransitionTimers();
+    setAutoAdvanceSec(0);
+    isExitingRef.current = true;
+    setIsExiting(true);
+
+    exitTimerRef.current = window.setTimeout(() => {
+      const rest = queue.slice(1);
+      if (feedback.isCorrect) {
+        setCompletedSteps((prev) => prev + 1);
+        const hasMoreStepsForCard = rest.some(
+          (item) => item.cardId === currentCard.id
+        );
+        if (!hasMoreStepsForCard) {
+          onUpdateCardStatus(deck.id, currentCard.id, 'mastered');
+        }
+        setQueue(rest);
+      } else {
+        // Đẩy lại câu sai sau 2 câu (hoặc cuối hàng đợi) để ôn lặp
+        const insertAt = Math.min(2, rest.length);
+        const nextQueue = [
+          ...rest.slice(0, insertAt),
+          currentItem,
+          ...rest.slice(insertAt),
+        ];
+        setQueue(nextQueue);
       }
-      setQueue(rest);
-    } else {
-      // Đẩy lại câu sai sau 2 câu (hoặc cuối hàng đợi) để ôn lặp
-      const insertAt = Math.min(2, rest.length);
-      const nextQueue = [
-        ...rest.slice(0, insertAt),
-        currentItem,
-        ...rest.slice(insertAt),
-      ];
-      setQueue(nextQueue);
+
+      setSelectedOptionId(null);
+      setTypedAnswer('');
+      setShowHint(false);
+      setFeedback(null);
+      setCardAnimKey((k) => k + 1);
+      isExitingRef.current = false;
+      setIsExiting(false);
+    }, 200);
+  }, [
+    clearTransitionTimers,
+    currentCard,
+    currentItem,
+    deck.id,
+    feedback,
+    onUpdateCardStatus,
+    queue,
+  ]);
+
+  // Tự động chuyển sang câu mới sau 3 giây khi trả lời đúng (câu sai chờ người dùng bấm Tiếp tục)
+  useEffect(() => {
+    if (!feedback || !feedback.isCorrect || feedback.overridden || isFinished) {
+      setAutoAdvanceSec(0);
+      return undefined;
     }
 
-    setSelectedOptionId(null);
-    setTypedAnswer('');
-    setShowHint(false);
-    setFeedback(null);
-  }, [currentCard, currentItem, deck.id, feedback, onUpdateCardStatus, queue]);
+    setAutoAdvanceSec(3);
+    countdownIntervalRef.current = window.setInterval(() => {
+      setAutoAdvanceSec((prev) => (prev > 1 ? prev - 1 : 1));
+    }, 1000);
+
+    autoTimerRef.current = window.setTimeout(() => {
+      handleContinue();
+    }, 3000);
+
+    return () => {
+      window.clearTimeout(autoTimerRef.current);
+      window.clearInterval(countdownIntervalRef.current);
+      autoTimerRef.current = null;
+      countdownIntervalRef.current = null;
+    };
+  }, [feedback, isFinished, handleContinue]);
 
   // Keyboard shortcuts: 1-4 for MCQ, Enter for Continue after feedback
   useEffect(() => {
@@ -433,11 +504,10 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
           <button
             type="button"
             onClick={() => setShowSettings((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition ${
-              showSettings
-                ? 'border-ink bg-ink text-surface'
-                : 'border-ink/15 bg-surface text-ink hover:border-ink/40'
-            }`}
+            className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition ${showSettings
+              ? 'border-ink bg-ink text-surface'
+              : 'border-ink/15 bg-surface text-ink hover:border-ink/40'
+              }`}
           >
             <Settings className="h-3.5 w-3.5" />
             <span>Cài đặt</span>
@@ -481,11 +551,10 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
                           restartSession(opt.id);
                           setShowSettings(false);
                         }}
-                        className={`rounded-md border px-2 py-1.5 text-xs font-medium transition ${
-                          questionMode === opt.id
-                            ? 'border-ink bg-ink text-surface'
-                            : 'border-ink/15 bg-paper text-muted hover:text-ink'
-                        }`}
+                        className={`rounded-md border px-2 py-1.5 text-xs font-medium transition ${questionMode === opt.id
+                          ? 'border-ink bg-ink text-surface'
+                          : 'border-ink/15 bg-paper text-muted hover:text-ink'
+                          }`}
                       >
                         {opt.label}
                       </button>
@@ -511,18 +580,16 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
                     role="switch"
                     aria-checked={autoAudio}
                     onClick={handleToggleAutoAudio}
-                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-sm border transition ${
-                      autoAudio
-                        ? 'border-sage bg-sage'
-                        : 'border-ink/25 bg-paper'
-                    }`}
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-sm border transition ${autoAudio
+                      ? 'border-sage bg-sage'
+                      : 'border-ink/25 bg-paper'
+                      }`}
                   >
                     <span
-                      className={`inline-block h-3.5 w-3.5 rounded-sm transition-transform ${
-                        autoAudio
-                          ? 'translate-x-4 bg-surface'
-                          : 'translate-x-0.5 bg-muted'
-                      }`}
+                      className={`inline-block h-3.5 w-3.5 rounded-sm transition-transform ${autoAudio
+                        ? 'translate-x-4 bg-surface'
+                        : 'translate-x-0.5 bg-muted'
+                        }`}
                     />
                   </button>
                 </label>
@@ -642,11 +709,10 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
             <button
               type="button"
               onClick={() => restartSession(questionMode, deck.cards)}
-              className={`inline-flex items-center gap-1.5 rounded-md px-4 py-2 text-sm font-medium transition ${
-                missedCardsList.length > 0
-                  ? 'border border-ink/15 bg-paper text-ink hover:border-ink/40'
-                  : 'bg-terracotta text-surface hover:bg-terracotta/90'
-              }`}
+              className={`inline-flex items-center gap-1.5 rounded-md px-4 py-2 text-sm font-medium transition ${missedCardsList.length > 0
+                ? 'border border-ink/15 bg-paper text-ink hover:border-ink/40'
+                : 'bg-terracotta text-surface hover:bg-terracotta/90'
+                }`}
             >
               <RotateCcw className="h-4 w-4" />
               <span>
@@ -663,7 +729,13 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
           </div>
         </section>
       ) : (
-        <section className="rounded-md border border-ink/15 bg-surface p-6 sm:p-8">
+        <div className="overflow-x-hidden">
+          <section
+            key={cardAnimKey}
+            className={`rounded-md border border-ink/15 bg-surface p-6 sm:p-8 ${
+              isExiting ? 'learn-card-exit' : 'learn-card-enter'
+            }`}
+          >
           {/* Prompt Header */}
           <div className="mb-4 flex items-center justify-between gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted">
@@ -690,8 +762,19 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
           {/* MCQ Answer Grid (2x2 like screenshot 3) */}
           {currentItem.type === 'mcq' && (
             <div>
-              <p className="mb-3 text-xs font-medium text-muted">
-                Chọn đáp án đúng
+              <p
+                className={`mb-3 text-xs font-semibold ${!feedback
+                  ? 'font-medium text-muted'
+                  : feedback.isCorrect
+                    ? 'text-sage'
+                    : 'text-terracotta'
+                  }`}
+              >
+                {!feedback
+                  ? 'Chọn đáp án đúng'
+                  : feedback.isCorrect
+                    ? 'Đúng rùiiiii, dỏi ta!!!'
+                    : 'Không sao đâu nè, sai thì mình làm lại hoi'}
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {mcqOptions.map((option, idx) => {
@@ -702,38 +785,54 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
                     'border-ink/15 bg-paper/50 text-ink hover:border-ink';
                   if (feedback) {
                     if (isCorrectOption) {
-                      stateStyle = 'border-sage bg-sage/10 text-sage';
+                      stateStyle =
+                        feedback.isCorrect
+                          ? 'border-2 border-sage bg-sage/10 text-sage'
+                          : 'border-2 border-dashed border-sage bg-sage/10 text-sage hover:bg-sage/15';
                     } else if (isSelected && !isCorrectOption) {
                       stateStyle =
-                        'border-terracotta bg-terracotta/10 text-terracotta';
+                        'border-2 border-terracotta bg-terracotta/10 text-terracotta';
                     } else {
-                      stateStyle = 'border-ink/10 bg-paper/30 text-muted opacity-60';
+                      stateStyle =
+                        'border-ink/10 bg-paper/30 text-muted opacity-55';
                     }
                   }
+
+                  const canClickCorrectToContinue =
+                    Boolean(feedback) && !feedback.isCorrect && isCorrectOption;
 
                   return (
                     <button
                       key={option.id}
                       type="button"
-                      disabled={Boolean(feedback)}
-                      onClick={() => handleSelectMcq(option)}
+                      disabled={Boolean(feedback) && !canClickCorrectToContinue}
+                      onClick={() => {
+                        if (canClickCorrectToContinue) {
+                          handleContinue();
+                        } else if (!feedback) {
+                          handleSelectMcq(option);
+                        }
+                      }}
                       className={`flex items-center justify-between gap-3 rounded-md border px-4 py-3.5 text-left transition ${stateStyle}`}
                     >
                       <span className="flex items-center gap-3">
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-ink/15 bg-surface text-xs font-medium text-muted">
-                          {idx + 1}
-                        </span>
+                        {feedback && isCorrectOption ? (
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-sage/15 text-sage">
+                            <Check className="h-4 w-4" />
+                          </span>
+                        ) : feedback && isSelected && !isCorrectOption ? (
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-terracotta/15 text-terracotta">
+                            <X className="h-4 w-4" />
+                          </span>
+                        ) : (
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-ink/15 bg-surface text-xs font-medium text-muted">
+                            {idx + 1}
+                          </span>
+                        )}
                         <span className="font-serif text-lg font-semibold">
                           {option.term}
                         </span>
                       </span>
-
-                      {feedback && isCorrectOption && (
-                        <Check className="h-4 w-4 shrink-0 text-sage" />
-                      )}
-                      {feedback && isSelected && !isCorrectOption && (
-                        <X className="h-4 w-4 shrink-0 text-terracotta" />
-                      )}
                     </button>
                   );
                 })}
@@ -796,24 +895,22 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
           {feedback && (
             <div className="mt-6 border-t border-ink/15 pt-5">
               <div
-                className={`rounded-md border p-4 ${
-                  feedback.isCorrect
-                    ? 'border-sage/40 bg-sage/10'
-                    : 'border-terracotta/40 bg-terracotta/10'
-                }`}
+                className={`rounded-md border p-4 ${feedback.isCorrect
+                  ? 'border-sage/40 bg-sage/10'
+                  : 'border-terracotta/40 bg-terracotta/10'
+                  }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p
-                      className={`text-xs font-semibold uppercase tracking-wider ${
-                        feedback.isCorrect ? 'text-sage' : 'text-terracotta'
-                      }`}
+                      className={`text-xs font-semibold uppercase tracking-wider ${feedback.isCorrect ? 'text-sage' : 'text-terracotta'
+                        }`}
                     >
                       {feedback.isCorrect
                         ? 'Chính xác'
                         : feedback.gaveUp
                           ? 'Đáp án đúng'
-                          : 'Chưa chính xác'}
+                          : 'Sai chỗ này nè'}
                     </p>
 
                     <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
@@ -850,6 +947,12 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
                     <span>Nghe lại</span>
                   </button>
                 </div>
+
+                {feedback.isCorrect && !feedback.overridden && (
+                  <div className="mt-3 h-0.5 w-full overflow-hidden bg-sage/20">
+                    <div className="learn-countdown-bar h-full w-full bg-sage" />
+                  </div>
+                )}
               </div>
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -869,16 +972,21 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
 
                 <button
                   type="button"
+                  disabled={isExiting}
                   onClick={handleContinue}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-ink px-5 py-2 text-sm font-medium text-surface transition hover:bg-ink/90"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-ink px-5 py-2 text-sm font-medium text-surface transition hover:bg-ink/90 disabled:opacity-60"
                 >
-                  <span>Tiếp tục</span>
+                  <span>
+                    Tiếp tục
+                    {autoAdvanceSec > 0 ? ` (${autoAdvanceSec}s)` : ''}
+                  </span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
             </div>
           )}
-        </section>
+          </section>
+        </div>
       )}
     </main>
   );
