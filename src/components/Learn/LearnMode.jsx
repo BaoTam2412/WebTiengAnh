@@ -444,98 +444,104 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
           </button>
 
           {showSettings && (
-            <div className="absolute right-0 z-20 mt-2 w-72 rounded-md border border-ink/20 bg-surface p-4">
-              <div className="mb-3 flex items-center justify-between border-b border-ink/10 pb-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted">
-                  Tùy chọn học
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowSettings(false)}
-                  className="rounded-sm p-0.5 text-muted hover:text-ink"
-                  aria-label="Đóng"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-
-              <div className="mb-4">
-                <p className="mb-1.5 text-xs font-medium text-ink">
-                  Dạng câu hỏi
-                </p>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {[
-                    { id: 'mixed', label: 'Kết hợp' },
-                    { id: 'mcq', label: 'Trắc nghiệm' },
-                    { id: 'written', label: 'Điền từ' },
-                  ].map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        restartSession(opt.id);
-                        setShowSettings(false);
-                      }}
-                      className={`rounded-md border px-2 py-1.5 text-xs font-medium transition ${
-                        questionMode === opt.id
-                          ? 'border-ink bg-ink text-surface'
-                          : 'border-ink/15 bg-paper text-muted hover:text-ink'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
+            <>
+              <div
+                className="fixed inset-0 z-30 bg-ink/25 sm:hidden"
+                onClick={() => setShowSettings(false)}
+              />
+              <div className="fixed inset-x-4 top-20 z-40 rounded-md border border-ink/20 bg-surface p-4 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:z-20 sm:mt-2 sm:w-72">
+                <div className="mb-3 flex items-center justify-between border-b border-ink/10 pb-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                    Tùy chọn học
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowSettings(false)}
+                    className="rounded-sm p-0.5 text-muted hover:text-ink"
+                    aria-label="Đóng"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
                 </div>
-              </div>
 
-              <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-ink/10 pt-3">
-                <span className="flex items-start gap-2">
-                  <Volume2 className="mt-0.5 h-4 w-4 shrink-0 text-terracotta" />
-                  <span>
-                    <span className="block text-sm font-medium text-ink">
-                      Phát âm sau khi trả lời
-                    </span>
-                    <span className="block text-xs text-muted">
-                      Đọc từ tiếng Anh khi chọn xong
+                <div className="mb-4">
+                  <p className="mb-1.5 text-xs font-medium text-ink">
+                    Dạng câu hỏi
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { id: 'mixed', label: 'Kết hợp' },
+                      { id: 'mcq', label: 'Trắc nghiệm' },
+                      { id: 'written', label: 'Điền từ' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          restartSession(opt.id);
+                          setShowSettings(false);
+                        }}
+                        className={`rounded-md border px-2 py-1.5 text-xs font-medium transition ${
+                          questionMode === opt.id
+                            ? 'border-ink bg-ink text-surface'
+                            : 'border-ink/15 bg-paper text-muted hover:text-ink'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-ink/10 pt-3">
+                  <span className="flex items-start gap-2">
+                    <Volume2 className="mt-0.5 h-4 w-4 shrink-0 text-terracotta" />
+                    <span>
+                      <span className="block text-sm font-medium text-ink">
+                        Phát âm sau khi trả lời
+                      </span>
+                      <span className="block text-xs text-muted">
+                        Đọc từ tiếng Anh khi chọn xong
+                      </span>
                     </span>
                   </span>
-                </span>
 
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={autoAudio}
-                  onClick={handleToggleAutoAudio}
-                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-sm border transition ${
-                    autoAudio
-                      ? 'border-sage bg-sage'
-                      : 'border-ink/25 bg-paper'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 rounded-sm transition-transform ${
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={autoAudio}
+                    onClick={handleToggleAutoAudio}
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-sm border transition ${
                       autoAudio
-                        ? 'translate-x-4 bg-surface'
-                        : 'translate-x-0.5 bg-muted'
+                        ? 'border-sage bg-sage'
+                        : 'border-ink/25 bg-paper'
                     }`}
-                  />
-                </button>
-              </label>
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 rounded-sm transition-transform ${
+                        autoAudio
+                          ? 'translate-x-4 bg-surface'
+                          : 'translate-x-0.5 bg-muted'
+                      }`}
+                    />
+                  </button>
+                </label>
 
-              <div className="mt-3 border-t border-ink/10 pt-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    restartSession(questionMode, deck.cards);
-                    setShowSettings(false);
-                  }}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-ink/15 bg-paper px-3 py-1.5 text-xs font-medium text-ink transition hover:border-ink/40"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Làm lại từ đầu</span>
-                </button>
+                <div className="mt-3 border-t border-ink/10 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      restartSession(questionMode, deck.cards);
+                      setShowSettings(false);
+                    }}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-ink/15 bg-paper px-3 py-1.5 text-xs font-medium text-ink transition hover:border-ink/40"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Làm lại từ đầu</span>
+                  </button>
+                </div>
               </div>
-            </div>
+            </>
           )}
         </div>
       </header>

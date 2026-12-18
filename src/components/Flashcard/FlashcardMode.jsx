@@ -358,55 +358,61 @@ export default function FlashcardMode({ userId, deck, onExit, onUpdateCardStatus
             </button>
 
             {showSettings && (
-              <div className="absolute right-0 z-20 mt-2 w-72 rounded-md border border-ink/20 bg-surface p-4">
-                <div className="mb-3 flex items-center justify-between border-b border-ink/10 pb-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    Cài đặt thẻ ghi nhớ
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowSettings(false)}
-                    className="rounded-sm p-0.5 text-muted hover:text-ink"
-                    aria-label="Đóng cài đặt"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
+              <>
+                <div
+                  className="fixed inset-0 z-30 bg-ink/25 sm:hidden"
+                  onClick={() => setShowSettings(false)}
+                />
+                <div className="fixed inset-x-4 top-20 z-40 rounded-md border border-ink/20 bg-surface p-4 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:z-20 sm:mt-2 sm:w-72">
+                  <div className="mb-3 flex items-center justify-between border-b border-ink/10 pb-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                      Cài đặt thẻ ghi nhớ
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowSettings(false)}
+                      className="rounded-sm p-0.5 text-muted hover:text-ink"
+                      aria-label="Đóng cài đặt"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
 
-                <label className="flex cursor-pointer items-center justify-between gap-3">
-                  <span className="flex items-start gap-2">
-                    <Volume2 className="mt-0.5 h-4 w-4 shrink-0 text-terracotta" />
-                    <span>
-                      <span className="block text-sm font-medium text-ink">
-                        Tự động phát âm
-                      </span>
-                      <span className="block text-xs text-muted">
-                        Tự đọc từ khi hiện mặt tiếng Anh
+                  <label className="flex cursor-pointer items-center justify-between gap-3">
+                    <span className="flex items-start gap-2">
+                      <Volume2 className="mt-0.5 h-4 w-4 shrink-0 text-terracotta" />
+                      <span>
+                        <span className="block text-sm font-medium text-ink">
+                          Tự động phát âm
+                        </span>
+                        <span className="block text-xs text-muted">
+                          Tự đọc từ khi hiện mặt tiếng Anh
+                        </span>
                       </span>
                     </span>
-                  </span>
 
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={autoAudio}
-                    onClick={handleToggleAutoAudio}
-                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-sm border transition ${
-                      autoAudio
-                        ? 'border-sage bg-sage'
-                        : 'border-ink/25 bg-paper'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-3.5 w-3.5 rounded-sm transition-transform ${
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={autoAudio}
+                      onClick={handleToggleAutoAudio}
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-sm border transition ${
                         autoAudio
-                          ? 'translate-x-4 bg-surface'
-                          : 'translate-x-0.5 bg-muted'
+                          ? 'border-sage bg-sage'
+                          : 'border-ink/25 bg-paper'
                       }`}
-                    />
-                  </button>
-                </label>
-              </div>
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 rounded-sm transition-transform ${
+                          autoAudio
+                            ? 'translate-x-4 bg-surface'
+                            : 'translate-x-0.5 bg-muted'
+                        }`}
+                      />
+                    </button>
+                  </label>
+                </div>
+              </>
             )}
           </div>
         </div>
