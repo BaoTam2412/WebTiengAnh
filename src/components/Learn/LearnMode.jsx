@@ -11,6 +11,14 @@ import {
 } from 'lucide-react';
 import { speakEnglish } from '../../utils/speech';
 import { loadSettings, saveSettings } from '../../utils/storage';
+import {
+  clearCloudProgress,
+  clearLocalProgress,
+  loadCloudProgress,
+  loadLocalProgress,
+  saveCloudProgress,
+  saveLocalProgress,
+} from '../../utils/studyProgress';
 
 function shuffleArray(list) {
   const arr = [...list];
@@ -63,24 +71,78 @@ function buildQueue(cards, mode, totalDeckCount = cards.length) {
   return [...mcqRound, ...writtenRound];
 }
 
-export default function LearnMode({ deck, onExit, onUpdateCardStatus }) {
-  const [questionMode, setQuestionMode] = useState('mixed'); // 'mixed' | 'mcq' | 'written'
+function validateLearnProgress(saved, cards) {
+  if (!saved || !Array.isArray(saved.queue) || saved.queue.length === 0) {
+    return null;
+  }
+  const validIds = new Set(cards.map((c) => c.id));
+  const cleanQueue = saved.queue.filter(
+    (item) => item && validIds.has(item.cardId) && (item.type === 'mcq' || item.type === 'written')
+  );
+  if (cleanQueue.length === 0) return null;
+
+  const totalSteps = Math.max(saved.totalSteps || 0, cleanQueue.length);
+  const completedSteps = Math.min(saved.completedSteps || 0, totalSteps);
+
+  return {
+    questionMode: saved.questionMode || 'mixed',
+    queue: cleanQueue,
+    sessionCardCount: saved.sessionCardCount || cards.length,
+    totalSteps,
+    completedSteps,
+    firstTryCorrect: saved.firstTryCorrect || 0,
+    attemptedKeys: Array.isArray(saved.attemptedKeys) ? saved.attemptedKeys : [],
+    missedCardIds: Array.isArray(saved.missedCardIds)
+      ? saved.missedCardIds.filter((id) => validIds.has(id))
+      : [],
+    updatedAt: saved.updatedAt || 0,
+  };
+}
+
+export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) {
+  const initialSaved = useMemo(
+    () => validateLearnProgress(loadLocalProgress(userId, deck.id, 'learn'), deck.cards),
+    // Chỉ đọc 1 lần lúc mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const initialQueue = useMemo(
+    () =>
+      initialSaved
+        ? initialSaved.queue
+        : buildQueue(deck.cards, 'mixed', deck.cards.length),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const [questionMode, setQuestionMode] = useState(
+    () => initialSaved?.questionMode || 'mixed'
+  ); // 'mixed' | 'mcq' | 'written'
   const [autoAudio, setAutoAudio] = useState(
     () => loadSettings().learnAutoAudio
   );
   const [showSettings, setShowSettings] = useState(false);
 
-  const [queue, setQueue] = useState(() =>
-    buildQueue(deck.cards, 'mixed', deck.cards.length)
+  const [queue, setQueue] = useState(initialQueue);
+  const [sessionCardCount, setSessionCardCount] = useState(
+    () => initialSaved?.sessionCardCount || deck.cards.length
   );
-  const [sessionCardCount, setSessionCardCount] = useState(deck.cards.length);
   const [totalSteps, setTotalSteps] = useState(
-    () => buildQueue(deck.cards, 'mixed', deck.cards.length).length
+    () => initialSaved?.totalSteps || initialQueue.length
   );
-  const [completedSteps, setCompletedSteps] = useState(0);
-  const [firstTryCorrect, setFirstTryCorrect] = useState(0);
-  const [attemptedKeys, setAttemptedKeys] = useState(() => new Set());
-  const [missedCardIds, setMissedCardIds] = useState(() => new Set());
+  const [completedSteps, setCompletedSteps] = useState(
+    () => initialSaved?.completedSteps || 0
+  );
+  const [firstTryCorrect, setFirstTryCorrect] = useState(
+    () => initialSaved?.firstTryCorrect || 0
+  );
+  const [attemptedKeys, setAttemptedKeys] = useState(
+    () => new Set(initialSaved?.attemptedKeys || [])
+  );
+  const [missedCardIds, setMissedCardIds] = useState(
+    () => new Set(initialSaved?.missedCardIds || [])
+  );
 
   // Current question state
   const [selectedOptionId, setSelectedOptionId] = useState(null);
@@ -89,6 +151,8 @@ export default function LearnMode({ deck, onExit, onUpdateCardStatus }) {
   const [feedback, setFeedback] = useState(null); // { isCorrect, userAnswer, gaveUp }
 
   const inputRef = useRef(null);
+  const hasInteractedRef = useRef(false);
+  const localUpdatedAtRef = useRef(initialSaved?.updatedAt || 0);
 
   const cardsById = useMemo(() => {
     const map = new Map();
@@ -109,6 +173,68 @@ export default function LearnMode({ deck, onExit, onUpdateCardStatus }) {
     return shuffleArray([currentCard, ...others]);
   }, [currentItem, currentCard, deck.cards]);
 
+  // Tải tiến trình mới hơn từ Supabase nếu người dùng học dở ở trình duyệt/thiết bị khác
+  useEffect(() => {
+    let cancelled = false;
+    loadCloudProgress(userId, deck.id, 'learn').then((cloud) => {
+      if (cancelled || hasInteractedRef.current) return;
+      const valid = validateLearnProgress(cloud, deck.cards);
+      if (valid && valid.updatedAt > localUpdatedAtRef.current) {
+        localUpdatedAtRef.current = valid.updatedAt;
+        setQuestionMode(valid.questionMode);
+        setQueue(valid.queue);
+        setSessionCardCount(valid.sessionCardCount);
+        setTotalSteps(valid.totalSteps);
+        setCompletedSteps(valid.completedSteps);
+        setFirstTryCorrect(valid.firstTryCorrect);
+        setAttemptedKeys(new Set(valid.attemptedKeys));
+        setMissedCardIds(new Set(valid.missedCardIds));
+        saveLocalProgress(userId, deck.id, 'learn', valid);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, deck.id, deck.cards]);
+
+  // Tự động lưu tiến trình mỗi khi người dùng tiến thêm bước (hoặc xóa khi hoàn thành)
+  useEffect(() => {
+    if (queue.length === 0) {
+      clearLocalProgress(userId, deck.id, 'learn');
+      clearCloudProgress(userId, deck.id, 'learn');
+      return;
+    }
+
+    if (!hasInteractedRef.current && !initialSaved) return;
+
+    const payload = {
+      questionMode,
+      queue,
+      sessionCardCount,
+      totalSteps,
+      completedSteps,
+      firstTryCorrect,
+      attemptedKeys: Array.from(attemptedKeys),
+      missedCardIds: Array.from(missedCardIds),
+      updatedAt: Date.now(),
+    };
+    localUpdatedAtRef.current = payload.updatedAt;
+    saveLocalProgress(userId, deck.id, 'learn', payload);
+    saveCloudProgress(userId, deck.id, 'learn', payload);
+  }, [
+    userId,
+    deck.id,
+    questionMode,
+    queue,
+    sessionCardCount,
+    totalSteps,
+    completedSteps,
+    firstTryCorrect,
+    attemptedKeys,
+    missedCardIds,
+    initialSaved,
+  ]);
+
   // Cancel speech on unmount
   useEffect(() => {
     return () => {
@@ -127,6 +253,7 @@ export default function LearnMode({ deck, onExit, onUpdateCardStatus }) {
 
   const restartSession = useCallback(
     (nextMode = questionMode, targetCards = deck.cards) => {
+      hasInteractedRef.current = true;
       const nextQueue = buildQueue(targetCards, nextMode, deck.cards.length);
       setQuestionMode(nextMode);
       setSessionCardCount(targetCards.length);
@@ -155,6 +282,7 @@ export default function LearnMode({ deck, onExit, onUpdateCardStatus }) {
   const recordOutcome = useCallback(
     (isCorrect, userAnswer = '', gaveUp = false) => {
       if (!currentItem || !currentCard || feedback) return;
+      hasInteractedRef.current = true;
 
       const stepKey = `${currentItem.cardId}:${currentItem.type}`;
       if (!attemptedKeys.has(stepKey)) {
@@ -393,6 +521,20 @@ export default function LearnMode({ deck, onExit, onUpdateCardStatus }) {
                   />
                 </button>
               </label>
+
+              <div className="mt-3 border-t border-ink/10 pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    restartSession(questionMode, deck.cards);
+                    setShowSettings(false);
+                  }}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-ink/15 bg-paper px-3 py-1.5 text-xs font-medium text-ink transition hover:border-ink/40"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Làm lại từ đầu</span>
+                </button>
+              </div>
             </div>
           )}
         </div>

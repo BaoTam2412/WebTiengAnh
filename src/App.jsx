@@ -44,16 +44,18 @@ export default function App() {
   const [legacyDecks, setLegacyDecks] = useState([]);
   const [migrating, setMigrating] = useState(false);
 
+  const userId = user?.id || null;
+
   // Chuyển về trang chủ nếu đã đăng nhập mà đang đứng ở /login
   useEffect(() => {
-    if (user && route.page === 'login') {
+    if (userId && route.page === 'login') {
       navigate('/', { replace: true });
     }
-  }, [user, route.page, navigate]);
+  }, [userId, route.page, navigate]);
 
-  // Tải danh sách bộ thẻ của tài khoản từ Supabase
+  // Tải danh sách bộ thẻ của tài khoản từ Supabase (chỉ tải lại khi đổi tài khoản, không reload khi chuyển tab)
   useEffect(() => {
-    if (!user) {
+    if (!userId) {
       setDecks([]);
       setLegacyDecks([]);
       setDbError('');
@@ -64,7 +66,7 @@ export default function App() {
     setDecksLoading(true);
     setDbError('');
 
-    fetchUserDecks(user.id)
+    fetchUserDecks(userId)
       .then((rows) => {
         if (!isCancelled) {
           setDecks(rows);
@@ -79,7 +81,7 @@ export default function App() {
         if (!isCancelled) setDecksLoading(false);
       });
 
-    if (!isLocalDecksMigrated(user.id)) {
+    if (!isLocalDecksMigrated(userId)) {
       const local = getLegacyLocalDecks();
       setLegacyDecks(local);
     } else {
@@ -89,7 +91,7 @@ export default function App() {
     return () => {
       isCancelled = true;
     };
-  }, [user]);
+  }, [userId]);
 
   const categories = useMemo(() => {
     const unique = Array.from(new Set(decks.map((d) => d.category || 'Khác')));
@@ -112,10 +114,10 @@ export default function App() {
 
   // Cập nhật thời điểm mở gần nhất khi vào trực tiếp bằng URL / tab mới
   useEffect(() => {
-    if (!user || !route.deckId || decksLoading) return;
+    if (!userId || !route.deckId || decksLoading) return;
     if (!decks.some((d) => d.id === route.deckId)) return;
     touchDeckOpened(route.deckId);
-  }, [user, route.deckId, decksLoading, touchDeckOpened]);
+  }, [userId, route.deckId, decksLoading, touchDeckOpened]);
 
   // Đồng bộ tiêu đề tab trình duyệt
   useEffect(() => {
@@ -563,12 +565,14 @@ export default function App() {
             </main>
           ) : route.page === 'flashcard' ? (
             <FlashcardMode
+              userId={userId}
               deck={activeDeck}
               onExit={() => navigate(buildDeckPath(activeDeck.id))}
               onUpdateCardStatus={handleUpdateCardStatus}
             />
           ) : route.page === 'learn' ? (
             <LearnMode
+              userId={userId}
               deck={activeDeck}
               onExit={() => navigate(buildDeckPath(activeDeck.id))}
               onUpdateCardStatus={handleUpdateCardStatus}

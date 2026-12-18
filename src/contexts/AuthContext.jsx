@@ -30,10 +30,17 @@ export function AuthProvider({ children }) {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (isMounted) {
-        setSession(nextSession || null);
-        setLoading(false);
-      }
+      if (!isMounted) return;
+      setSession((prev) => {
+        if (
+          prev?.user?.id === nextSession?.user?.id &&
+          prev?.access_token === nextSession?.access_token
+        ) {
+          return prev;
+        }
+        return nextSession || null;
+      });
+      setLoading(false);
     });
 
     return () => {

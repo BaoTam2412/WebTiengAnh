@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -13,6 +13,14 @@ import {
 import FlashcardCard from './FlashcardCard';
 import { speakEnglish } from '../../utils/speech';
 import { loadSettings, saveSettings } from '../../utils/storage';
+import {
+  clearCloudProgress,
+  clearLocalProgress,
+  loadCloudProgress,
+  loadLocalProgress,
+  saveCloudProgress,
+  saveLocalProgress,
+} from '../../utils/studyProgress';
 
 function shuffleIds(ids) {
   const copy = [...ids];
@@ -23,10 +31,46 @@ function shuffleIds(ids) {
   return copy;
 }
 
-export default function FlashcardMode({ deck, onExit, onUpdateCardStatus }) {
-  const [onlyUnmastered, setOnlyUnmastered] = useState(false);
-  const [queueIds, setQueueIds] = useState(() => deck.cards.map((c) => c.id));
-  const [currentIndex, setCurrentIndex] = useState(0);
+function validateFlashcardProgress(saved, cards) {
+  if (!saved || !Array.isArray(saved.queueIds) || saved.queueIds.length === 0) {
+    return null;
+  }
+  const validIds = new Set(cards.map((c) => c.id));
+  const cleanIds = saved.queueIds.filter((id) => validIds.has(id));
+  if (cleanIds.length === 0) return null;
+
+  const safeIndex = Math.max(
+    0,
+    Math.min(saved.currentIndex || 0, cleanIds.length - 1)
+  );
+  return {
+    onlyUnmastered: Boolean(saved.onlyUnmastered),
+    queueIds: cleanIds,
+    currentIndex: safeIndex,
+    updatedAt: saved.updatedAt || 0,
+  };
+}
+
+export default function FlashcardMode({ userId, deck, onExit, onUpdateCardStatus }) {
+  const initialSaved = useMemo(
+    () =>
+      validateFlashcardProgress(
+        loadLocalProgress(userId, deck.id, 'flashcard'),
+        deck.cards
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const [onlyUnmastered, setOnlyUnmastered] = useState(
+    () => initialSaved?.onlyUnmastered || false
+  );
+  const [queueIds, setQueueIds] = useState(
+    () => initialSaved?.queueIds || deck.cards.map((c) => c.id)
+  );
+  const [currentIndex, setCurrentIndex] = useState(
+    () => initialSaved?.currentIndex || 0
+  );
   const [isFlipped, setIsFlipped] = useState(false);
   const [hasFlippedCurrent, setHasFlippedCurrent] = useState(false);
   const [flipNotice, setFlipNotice] = useState('');
@@ -35,6 +79,9 @@ export default function FlashcardMode({ deck, onExit, onUpdateCardStatus }) {
     () => loadSettings().flashcardAutoAudio
   );
   const [showSettings, setShowSettings] = useState(false);
+
+  const hasInteractedRef = useRef(false);
+  const localUpdatedAtRef = useRef(initialSaved?.updatedAt || 0);
 
   const cardsById = useMemo(() => {
     const map = new Map();
@@ -54,6 +101,7 @@ export default function FlashcardMode({ deck, onExit, onUpdateCardStatus }) {
 
   const startSession = useCallback(
     (filterUnmastered, shouldShuffle = false) => {
+      hasInteractedRef.current = true;
       const targetCards = filterUnmastered
         ? deck.cards.filter((c) => c.status !== 'mastered')
         : deck.cards;
@@ -83,6 +131,7 @@ export default function FlashcardMode({ deck, onExit, onUpdateCardStatus }) {
 
   const handlePrev = useCallback(() => {
     if (isFinished || currentIndex <= 0) return;
+    hasInteractedRef.current = true;
     setCurrentIndex((prev) => prev - 1);
     setIsFlipped(false);
     setHasFlippedCurrent(false);
@@ -95,6 +144,7 @@ export default function FlashcardMode({ deck, onExit, onUpdateCardStatus }) {
       setFlipNotice('Lật sang mặt định nghĩa trước khi chuyển thẻ mới.');
       return;
     }
+    hasInteractedRef.current = true;
     if (currentIndex < queueCards.length - 1) {
       setCurrentIndex((prev) => prev + 1);
       setIsFlipped(false);
@@ -112,6 +162,7 @@ export default function FlashcardMode({ deck, onExit, onUpdateCardStatus }) {
         setFlipNotice('Lật sang mặt định nghĩa trước khi đánh dấu và chuyển thẻ.');
         return;
       }
+      hasInteractedRef.current = true;
       onUpdateCardStatus(deck.id, currentCard.id, status);
       if (currentIndex < queueCards.length - 1) {
         setCurrentIndex((prev) => prev + 1);
@@ -134,6 +185,7 @@ export default function FlashcardMode({ deck, onExit, onUpdateCardStatus }) {
 
   const handleShuffle = () => {
     if (queueIds.length <= 1) return;
+    hasInteractedRef.current = true;
     setQueueIds((prev) => shuffleIds(prev));
     setCurrentIndex(0);
     setIsFlipped(false);
@@ -141,6 +193,54 @@ export default function FlashcardMode({ deck, onExit, onUpdateCardStatus }) {
     setFlipNotice('');
     setIsFinished(false);
   };
+
+  // Đồng bộ tiến trình mới hơn từ Supabase nếu có
+  useEffect(() => {
+    let cancelled = false;
+    loadCloudProgress(userId, deck.id, 'flashcard').then((cloud) => {
+      if (cancelled || hasInteractedRef.current) return;
+      const valid = validateFlashcardProgress(cloud, deck.cards);
+      if (valid && valid.updatedAt > localUpdatedAtRef.current) {
+        localUpdatedAtRef.current = valid.updatedAt;
+        setOnlyUnmastered(valid.onlyUnmastered);
+        setQueueIds(valid.queueIds);
+        setCurrentIndex(valid.currentIndex);
+        saveLocalProgress(userId, deck.id, 'flashcard', valid);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, deck.id, deck.cards]);
+
+  // Tự lưu vị trí thẻ đang học (xóa khi hoàn thành lượt)
+  useEffect(() => {
+    if (isFinished || queueIds.length === 0) {
+      clearLocalProgress(userId, deck.id, 'flashcard');
+      clearCloudProgress(userId, deck.id, 'flashcard');
+      return;
+    }
+
+    if (!hasInteractedRef.current && !initialSaved) return;
+
+    const payload = {
+      onlyUnmastered,
+      queueIds,
+      currentIndex,
+      updatedAt: Date.now(),
+    };
+    localUpdatedAtRef.current = payload.updatedAt;
+    saveLocalProgress(userId, deck.id, 'flashcard', payload);
+    saveCloudProgress(userId, deck.id, 'flashcard', payload);
+  }, [
+    userId,
+    deck.id,
+    onlyUnmastered,
+    queueIds,
+    currentIndex,
+    isFinished,
+    initialSaved,
+  ]);
 
   const handleToggleAutoAudio = () => {
     setAutoAudio((prev) => {
