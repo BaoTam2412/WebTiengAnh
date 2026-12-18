@@ -6,6 +6,7 @@ import DeckDetail from './components/DeckManager/DeckDetail';
 import DeckFormModal from './components/DeckManager/DeckFormModal';
 import FlashcardMode from './components/Flashcard/FlashcardMode';
 import LearnMode from './components/Learn/LearnMode';
+import TestMode from './components/Test/TestMode';
 import AuthPage from './components/Auth/AuthPage';
 import { useAuth } from './contexts/AuthContext';
 import { SAMPLE_DECKS } from './data/sampleDecks';
@@ -133,6 +134,8 @@ export default function App() {
       document.title = `Thẻ ghi nhớ: ${activeDeck.title} — Sổ Từ Vựng`;
     } else if (route.page === 'learn') {
       document.title = `Học: ${activeDeck.title} — Sổ Từ Vựng`;
+    } else if (route.page === 'test') {
+      document.title = `Kiểm tra: ${activeDeck.title} — Sổ Từ Vựng`;
     } else {
       document.title = `${activeDeck.title} — Sổ Từ Vựng`;
     }
@@ -577,6 +580,11 @@ export default function App() {
               onExit={() => navigate(buildDeckPath(activeDeck.id))}
               onUpdateCardStatus={handleUpdateCardStatus}
             />
+          ) : route.page === 'test' ? (
+            <TestMode
+              deck={activeDeck}
+              onExit={() => navigate(buildDeckPath(activeDeck.id))}
+            />
           ) : (
             <DeckDetail
               deck={activeDeck}
@@ -586,6 +594,9 @@ export default function App() {
               }
               onStartLearn={() =>
                 navigate(buildDeckPath(activeDeck.id, 'learn'))
+              }
+              onStartTest={() =>
+                navigate(buildDeckPath(activeDeck.id, 'test'))
               }
               onEditDeck={handleOpenEditModal}
               onDeleteDeck={handleDeleteDeck}

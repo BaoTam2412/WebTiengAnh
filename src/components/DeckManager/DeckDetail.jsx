@@ -43,6 +43,7 @@ export default function DeckDetail({
   onBack,
   onStartFlashcard,
   onStartLearn,
+  onStartTest,
   onEditDeck,
   onDeleteDeck,
   onAddCard,
@@ -268,7 +269,13 @@ export default function DeckDetail({
 
           <button
             type="button"
-            onClick={() => handleTriggerMode('Kiểm tra', 'Giai đoạn 4')}
+            onClick={() => {
+              if (deck.cards.length === 0) {
+                setComingSoonMsg('Thêm ít nhất 1 từ vựng để bắt đầu bài Kiểm tra.');
+                return;
+              }
+              onStartTest();
+            }}
             className="flex items-center gap-3 rounded-md border border-ink/15 bg-surface px-4 py-3 text-left transition hover:border-ink"
           >
             <ClipboardCheck className="h-4 w-4 shrink-0 text-ink" />
