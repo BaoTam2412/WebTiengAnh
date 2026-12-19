@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpenCheck,
   Check,
@@ -37,6 +37,44 @@ const EMPTY_CARD_FORM = {
   definition: '',
   example: '',
 };
+
+function AutoResizeTextarea({ value, onChange, onKeyDown, placeholder, className }) {
+  const ref = useRef(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      onChange={onChange}
+      onKeyDown={onKeyDown}
+      placeholder={placeholder}
+      className={`resize-none overflow-hidden leading-relaxed ${className}`}
+    />
+  );
+}
+
+function handleMultilineKeyDown(e, value, onUpdate) {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    const target = e.target;
+    const start = target.selectionStart ?? value.length;
+    const end = target.selectionEnd ?? value.length;
+    const next = `${value.slice(0, start)}\n${value.slice(end)}`;
+    onUpdate(next);
+    window.requestAnimationFrame(() => {
+      target.selectionStart = start + 1;
+      target.selectionEnd = start + 1;
+    });
+  }
+}
 
 export default function DeckDetail({
   deck,
@@ -387,8 +425,7 @@ export default function DeckDetail({
                 <label className="mb-1 block text-xs font-medium text-ink">
                   Nghĩa tiếng Việt *
                 </label>
-                <input
-                  type="text"
+                <AutoResizeTextarea
                   value={newCard.definition}
                   onChange={(e) =>
                     setNewCard((prev) => ({
@@ -396,22 +433,31 @@ export default function DeckDetail({
                       definition: e.target.value,
                     }))
                   }
-                  placeholder="Gõ nghĩa tiếng Việt"
-                  className="w-full rounded-md border border-ink/15 bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted outline-none focus:border-ink"
+                  onKeyDown={(e) =>
+                    handleMultilineKeyDown(e, newCard.definition, (next) =>
+                      setNewCard((prev) => ({ ...prev, definition: next }))
+                    )
+                  }
+                  placeholder="Gõ nghĩa tiếng Việt (Ctrl + Enter để xuống dòng)"
+                  className="block w-full rounded-md border border-ink/15 bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted outline-none focus:border-ink"
                 />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-ink">
                   Câu ví dụ
                 </label>
-                <input
-                  type="text"
+                <AutoResizeTextarea
                   value={newCard.example}
                   onChange={(e) =>
                     setNewCard((prev) => ({ ...prev, example: e.target.value }))
                   }
-                  placeholder="Gõ câu ví dụ tiếng Anh (tùy chọn)"
-                  className="w-full rounded-md border border-ink/15 bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted outline-none focus:border-ink"
+                  onKeyDown={(e) =>
+                    handleMultilineKeyDown(e, newCard.example, (next) =>
+                      setNewCard((prev) => ({ ...prev, example: next }))
+                    )
+                  }
+                  placeholder="Gõ câu ví dụ tiếng Anh (tùy chọn, Ctrl + Enter để xuống dòng)"
+                  className="block w-full rounded-md border border-ink/15 bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted outline-none focus:border-ink"
                 />
               </div>
             </div>
@@ -554,8 +600,7 @@ export default function DeckDetail({
                       />
                     </div>
                     <div className="space-y-2">
-                      <input
-                        type="text"
+                      <AutoResizeTextarea
                         value={editCardForm.definition}
                         onChange={(e) =>
                           setEditCardForm((p) => ({
@@ -563,11 +608,21 @@ export default function DeckDetail({
                             definition: e.target.value,
                           }))
                         }
-                        placeholder="Gõ nghĩa tiếng Việt"
-                        className="w-full rounded-md border border-ink/15 bg-surface px-3 py-1.5 text-sm text-ink outline-none focus:border-ink"
+                        onKeyDown={(e) =>
+                          handleMultilineKeyDown(
+                            e,
+                            editCardForm.definition,
+                            (next) =>
+                              setEditCardForm((p) => ({
+                                ...p,
+                                definition: next,
+                              }))
+                          )
+                        }
+                        placeholder="Gõ nghĩa tiếng Việt (Ctrl + Enter để xuống dòng)"
+                        className="block w-full rounded-md border border-ink/15 bg-surface px-3 py-1.5 text-sm text-ink outline-none focus:border-ink"
                       />
-                      <input
-                        type="text"
+                      <AutoResizeTextarea
                         value={editCardForm.example}
                         onChange={(e) =>
                           setEditCardForm((p) => ({
@@ -575,33 +630,46 @@ export default function DeckDetail({
                             example: e.target.value,
                           }))
                         }
-                        placeholder="Câu ví dụ"
-                        className="w-full rounded-md border border-ink/15 bg-surface px-3 py-1.5 text-sm text-muted outline-none focus:border-ink"
+                        onKeyDown={(e) =>
+                          handleMultilineKeyDown(
+                            e,
+                            editCardForm.example,
+                            (next) =>
+                              setEditCardForm((p) => ({ ...p, example: next }))
+                          )
+                        }
+                        placeholder="Câu ví dụ (Ctrl + Enter để xuống dòng)"
+                        className="block w-full rounded-md border border-ink/15 bg-surface px-3 py-1.5 text-sm text-muted outline-none focus:border-ink"
                       />
                     </div>
                   </div>
                   {editError && (
                     <p className="mt-2 text-xs text-terracotta">{editError}</p>
                   )}
-                  <div className="mt-3 flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingCardId(null);
-                        setEditError('');
-                      }}
-                      className="rounded-md border border-ink/15 bg-surface px-3 py-1 text-xs font-medium text-ink hover:bg-paper"
-                    >
-                      Hủy
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSaveEditCard(card.id)}
-                      className="inline-flex items-center gap-1 rounded-md bg-sage px-3 py-1 text-xs font-medium text-surface hover:bg-sage/90"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      <span>Lưu</span>
-                    </button>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-muted">
+                      Mẹo: Nhấn Enter hoặc Ctrl + Enter trong ô nghĩa / ví dụ để xuống dòng
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingCardId(null);
+                          setEditError('');
+                        }}
+                        className="rounded-md border border-ink/15 bg-surface px-3 py-1 text-xs font-medium text-ink hover:bg-paper"
+                      >
+                        Hủy
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveEditCard(card.id)}
+                        className="inline-flex items-center gap-1 rounded-md bg-sage px-3 py-1 text-xs font-medium text-surface hover:bg-sage/90"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        <span>Lưu</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               );

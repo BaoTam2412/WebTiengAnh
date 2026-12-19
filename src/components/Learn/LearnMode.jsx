@@ -677,7 +677,7 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
                           {card.phonetic}
                         </span>
                       )}
-                      <p className="mt-0.5 text-xs text-muted">
+                      <p className="mt-0.5 whitespace-pre-line text-xs text-muted">
                         {card.definition}
                       </p>
                     </div>
@@ -732,259 +732,258 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
         <div className="overflow-x-hidden">
           <section
             key={cardAnimKey}
-            className={`rounded-md border border-ink/15 bg-surface p-6 sm:p-8 ${
-              isExiting ? 'learn-card-exit' : 'learn-card-enter'
-            }`}
+            className={`rounded-md border border-ink/15 bg-surface p-6 sm:p-8 ${isExiting ? 'learn-card-exit' : 'learn-card-enter'
+              }`}
           >
-          {/* Prompt Header */}
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted">
-              Định nghĩa
-            </span>
-            <span className="rounded-sm border border-ink/15 bg-paper px-2 py-0.5 text-[11px] font-medium text-muted">
-              {currentItem.type === 'mcq' ? 'Trắc nghiệm' : 'Điền từ'}
-            </span>
-          </div>
-
-          {/* Definition Text */}
-          <div className="min-h-24 pb-6">
-            <p className="text-lg font-medium leading-relaxed text-ink sm:text-xl">
-              {currentCard.definition}
-            </p>
-            {showHint && currentItem.type === 'written' && !feedback && (
-              <p className="mt-3 rounded-sm border border-ink/15 bg-paper px-3 py-2 font-mono text-xs text-muted">
-                Gợi ý: <span className="font-semibold text-ink">{buildHintText(currentCard.term)}</span>
-                {currentCard.phonetic ? `  •  ${currentCard.phonetic}` : ''}
-              </p>
-            )}
-          </div>
-
-          {/* MCQ Answer Grid (2x2 like screenshot 3) */}
-          {currentItem.type === 'mcq' && (
-            <div>
-              <p
-                className={`mb-3 text-xs font-semibold ${!feedback
-                  ? 'font-medium text-muted'
-                  : feedback.isCorrect
-                    ? 'text-sage'
-                    : 'text-terracotta'
-                  }`}
-              >
-                {!feedback
-                  ? 'Chọn đáp án đúng'
-                  : feedback.isCorrect
-                    ? 'Đúng rùiiiii, dỏi ta!!!'
-                    : 'Không sao đâu nè, sai thì mình làm lại hoi'}
-              </p>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {mcqOptions.map((option, idx) => {
-                  const isCorrectOption = option.id === currentCard.id;
-                  const isSelected = selectedOptionId === option.id;
-
-                  let stateStyle =
-                    'border-ink/15 bg-paper/50 text-ink hover:border-ink';
-                  if (feedback) {
-                    if (isCorrectOption) {
-                      stateStyle =
-                        feedback.isCorrect
-                          ? 'border-2 border-sage bg-sage/10 text-sage'
-                          : 'border-2 border-dashed border-sage bg-sage/10 text-sage hover:bg-sage/15';
-                    } else if (isSelected && !isCorrectOption) {
-                      stateStyle =
-                        'border-2 border-terracotta bg-terracotta/10 text-terracotta';
-                    } else {
-                      stateStyle =
-                        'border-ink/10 bg-paper/30 text-muted opacity-55';
-                    }
-                  }
-
-                  const canClickCorrectToContinue =
-                    Boolean(feedback) && !feedback.isCorrect && isCorrectOption;
-
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      disabled={Boolean(feedback) && !canClickCorrectToContinue}
-                      onClick={() => {
-                        if (canClickCorrectToContinue) {
-                          handleContinue();
-                        } else if (!feedback) {
-                          handleSelectMcq(option);
-                        }
-                      }}
-                      className={`flex items-center justify-between gap-3 rounded-md border px-4 py-3.5 text-left transition ${stateStyle}`}
-                    >
-                      <span className="flex items-center gap-3">
-                        {feedback && isCorrectOption ? (
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-sage/15 text-sage">
-                            <Check className="h-4 w-4" />
-                          </span>
-                        ) : feedback && isSelected && !isCorrectOption ? (
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-terracotta/15 text-terracotta">
-                            <X className="h-4 w-4" />
-                          </span>
-                        ) : (
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-ink/15 bg-surface text-xs font-medium text-muted">
-                            {idx + 1}
-                          </span>
-                        )}
-                        <span className="font-serif text-lg font-semibold">
-                          {option.term}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+            {/* Prompt Header */}
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                Định nghĩa
+              </span>
+              <span className="rounded-sm border border-ink/15 bg-paper px-2 py-0.5 text-[11px] font-medium text-muted">
+                {currentItem.type === 'mcq' ? 'Trắc nghiệm' : 'Điền từ'}
+              </span>
             </div>
-          )}
 
-          {/* Written Input (like screenshot 4) */}
-          {currentItem.type === 'written' && !feedback && (
-            <form onSubmit={handleSubmitWritten}>
-              <label
-                htmlFor="learn-written-input"
-                className="mb-2 block text-xs font-medium text-muted"
-              >
-                Đáp án của bạn
-              </label>
-              <input
-                id="learn-written-input"
-                ref={inputRef}
-                type="text"
-                value={typedAnswer}
-                onChange={(e) => setTypedAnswer(e.target.value)}
-                placeholder="Nhập đáp án tiếng Anh"
-                autoComplete="off"
-                className="w-full rounded-md border border-ink/20 bg-paper px-4 py-3 text-base text-ink placeholder:text-muted outline-none transition focus:border-ink"
-              />
+            {/* Definition Text */}
+            <div className="min-h-24 pb-6">
+              <p className="whitespace-pre-line text-lg font-medium leading-relaxed text-ink sm:text-xl">
+                {currentCard.definition}
+              </p>
+              {showHint && currentItem.type === 'written' && !feedback && (
+                <p className="mt-3 rounded-sm border border-ink/15 bg-paper px-3 py-2 font-mono text-xs text-muted">
+                  Gợi ý: <span className="font-semibold text-ink">{buildHintText(currentCard.term)}</span>
+                  {currentCard.phonetic ? `  •  ${currentCard.phonetic}` : ''}
+                </p>
+              )}
+            </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowHint(true)}
-                  disabled={showHint}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-ink disabled:opacity-40"
+            {/* MCQ Answer Grid (2x2 like screenshot 3) */}
+            {currentItem.type === 'mcq' && (
+              <div>
+                <p
+                  className={`mb-3 text-xs font-semibold ${!feedback
+                    ? 'font-medium text-muted'
+                    : feedback.isCorrect
+                      ? 'text-sage'
+                      : 'text-terracotta'
+                    }`}
                 >
-                  <HelpCircle className="h-3.5 w-3.5" />
-                  <span>Hiển thị gợi ý</span>
-                </button>
+                  {!feedback
+                    ? 'Chọn đáp án đúng'
+                    : feedback.isCorrect
+                      ? 'Đúng rùiiiii, dỏi ta!!!'
+                      : 'Không sao đâu nè, sai thì mình làm lại hoi'}
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {mcqOptions.map((option, idx) => {
+                    const isCorrectOption = option.id === currentCard.id;
+                    const isSelected = selectedOptionId === option.id;
 
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={handleDontKnow}
-                    className="text-xs font-medium text-terracotta hover:underline"
-                  >
-                    Bạn không biết?
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={!typedAnswer.trim()}
-                    className="rounded-md bg-ink px-4 py-2 text-sm font-medium text-surface transition hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Trả lời
-                  </button>
+                    let stateStyle =
+                      'border-ink/15 bg-paper/50 text-ink hover:border-ink';
+                    if (feedback) {
+                      if (isCorrectOption) {
+                        stateStyle =
+                          feedback.isCorrect
+                            ? 'border-2 border-sage bg-sage/10 text-sage'
+                            : 'border-2 border-dashed border-sage bg-sage/10 text-sage hover:bg-sage/15';
+                      } else if (isSelected && !isCorrectOption) {
+                        stateStyle =
+                          'border-2 border-terracotta bg-terracotta/10 text-terracotta';
+                      } else {
+                        stateStyle =
+                          'border-ink/10 bg-paper/30 text-muted opacity-55';
+                      }
+                    }
+
+                    const canClickCorrectToContinue =
+                      Boolean(feedback) && !feedback.isCorrect && isCorrectOption;
+
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        disabled={Boolean(feedback) && !canClickCorrectToContinue}
+                        onClick={() => {
+                          if (canClickCorrectToContinue) {
+                            handleContinue();
+                          } else if (!feedback) {
+                            handleSelectMcq(option);
+                          }
+                        }}
+                        className={`flex items-center justify-between gap-3 rounded-md border px-4 py-3.5 text-left transition ${stateStyle}`}
+                      >
+                        <span className="flex items-center gap-3">
+                          {feedback && isCorrectOption ? (
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-sage/15 text-sage">
+                              <Check className="h-4 w-4" />
+                            </span>
+                          ) : feedback && isSelected && !isCorrectOption ? (
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-terracotta/15 text-terracotta">
+                              <X className="h-4 w-4" />
+                            </span>
+                          ) : (
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-ink/15 bg-surface text-xs font-medium text-muted">
+                              {idx + 1}
+                            </span>
+                          )}
+                          <span className="font-serif text-lg font-semibold">
+                            {option.term}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-            </form>
-          )}
+            )}
 
-          {/* Feedback Panel (shown for both MCQ and Written after answering) */}
-          {feedback && (
-            <div className="mt-6 border-t border-ink/15 pt-5">
-              <div
-                className={`rounded-md border p-4 ${feedback.isCorrect
-                  ? 'border-sage/40 bg-sage/10'
-                  : 'border-terracotta/40 bg-terracotta/10'
-                  }`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p
-                      className={`text-xs font-semibold uppercase tracking-wider ${feedback.isCorrect ? 'text-sage' : 'text-terracotta'
-                        }`}
+            {/* Written Input (like screenshot 4) */}
+            {currentItem.type === 'written' && !feedback && (
+              <form onSubmit={handleSubmitWritten}>
+                <label
+                  htmlFor="learn-written-input"
+                  className="mb-2 block text-xs font-medium text-muted"
+                >
+                  Đáp án của bạn
+                </label>
+                <input
+                  id="learn-written-input"
+                  ref={inputRef}
+                  type="text"
+                  value={typedAnswer}
+                  onChange={(e) => setTypedAnswer(e.target.value)}
+                  placeholder="Nhập đáp án tiếng Anh"
+                  autoComplete="off"
+                  className="w-full rounded-md border border-ink/20 bg-paper px-4 py-3 text-base text-ink placeholder:text-muted outline-none transition focus:border-ink"
+                />
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowHint(true)}
+                    disabled={showHint}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-ink disabled:opacity-40"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" />
+                    <span>Hiển thị gợi ý</span>
+                  </button>
+
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleDontKnow}
+                      className="text-xs font-medium text-terracotta hover:underline"
                     >
-                      {feedback.isCorrect
-                        ? 'Chính xác'
-                        : feedback.gaveUp
-                          ? 'Đáp án đúng'
-                          : 'Sai chỗ này nè'}
-                    </p>
+                      Bạn không biết?
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={!typedAnswer.trim()}
+                      className="rounded-md bg-ink px-4 py-2 text-sm font-medium text-surface transition hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Trả lời
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
 
-                    <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
-                      <span className="font-serif text-2xl font-semibold text-ink">
-                        {currentCard.term}
-                      </span>
-                      {currentCard.phonetic && (
-                        <span className="text-xs text-muted">
-                          {currentCard.phonetic}
+            {/* Feedback Panel (shown for both MCQ and Written after answering) */}
+            {feedback && (
+              <div className="mt-6 border-t border-ink/15 pt-5">
+                <div
+                  className={`rounded-md border p-4 ${feedback.isCorrect
+                    ? 'border-sage/40 bg-sage/10'
+                    : 'border-terracotta/40 bg-terracotta/10'
+                    }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p
+                        className={`text-xs font-semibold uppercase tracking-wider ${feedback.isCorrect ? 'text-sage' : 'text-terracotta'
+                          }`}
+                      >
+                        {feedback.isCorrect
+                          ? 'Chính xác'
+                          : feedback.gaveUp
+                            ? 'Đáp án đúng'
+                            : 'Sai chỗ này nè'}
+                      </p>
+
+                      <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
+                        <span className="font-serif text-2xl font-semibold text-ink">
+                          {currentCard.term}
                         </span>
+                        {currentCard.phonetic && (
+                          <span className="text-xs text-muted">
+                            {currentCard.phonetic}
+                          </span>
+                        )}
+                      </div>
+
+                      {!feedback.isCorrect && feedback.userAnswer && (
+                        <p className="mt-1 text-xs text-terracotta">
+                          Bạn đã chọn/nhập: {feedback.userAnswer}
+                        </p>
+                      )}
+
+                      {currentCard.example && (
+                        <p className="mt-2 whitespace-pre-line text-xs italic text-muted">
+                          {currentCard.example}
+                        </p>
                       )}
                     </div>
 
-                    {!feedback.isCorrect && feedback.userAnswer && (
-                      <p className="mt-1 text-xs text-terracotta">
-                        Bạn đã chọn/nhập: {feedback.userAnswer}
-                      </p>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => speakEnglish(currentCard.term)}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-ink/15 bg-surface px-3 py-1.5 text-xs font-medium text-ink transition hover:border-terracotta hover:text-terracotta"
+                      title="Nghe lại phát âm"
+                    >
+                      <Volume2 className="h-4 w-4" />
+                      <span>Nghe lại</span>
+                    </button>
+                  </div>
 
-                    {currentCard.example && (
-                      <p className="mt-2 whitespace-pre-line text-xs italic text-muted">
-                        {currentCard.example}
-                      </p>
-                    )}
+                  {feedback.isCorrect && !feedback.overridden && (
+                    <div className="mt-3 h-0.5 w-full overflow-hidden bg-sage/20">
+                      <div className="learn-countdown-bar h-full w-full bg-sage" />
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    {!feedback.isCorrect &&
+                      currentItem.type === 'written' &&
+                      !feedback.gaveUp && (
+                        <button
+                          type="button"
+                          onClick={handleOverrideCorrect}
+                          className="text-xs font-medium text-muted underline-offset-2 hover:text-ink hover:underline"
+                        >
+                          Ghi đè: Tôi đã trả lời đúng
+                        </button>
+                      )}
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => speakEnglish(currentCard.term)}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-ink/15 bg-surface px-3 py-1.5 text-xs font-medium text-ink transition hover:border-terracotta hover:text-terracotta"
-                    title="Nghe lại phát âm"
+                    disabled={isExiting}
+                    onClick={handleContinue}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-ink px-5 py-2 text-sm font-medium text-surface transition hover:bg-ink/90 disabled:opacity-60"
                   >
-                    <Volume2 className="h-4 w-4" />
-                    <span>Nghe lại</span>
+                    <span>
+                      Tiếp tục
+                      {autoAdvanceSec > 0 ? ` (${autoAdvanceSec}s)` : ''}
+                    </span>
+                    <ArrowRight className="h-4 w-4" />
                   </button>
                 </div>
-
-                {feedback.isCorrect && !feedback.overridden && (
-                  <div className="mt-3 h-0.5 w-full overflow-hidden bg-sage/20">
-                    <div className="learn-countdown-bar h-full w-full bg-sage" />
-                  </div>
-                )}
               </div>
-
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  {!feedback.isCorrect &&
-                    currentItem.type === 'written' &&
-                    !feedback.gaveUp && (
-                      <button
-                        type="button"
-                        onClick={handleOverrideCorrect}
-                        className="text-xs font-medium text-muted underline-offset-2 hover:text-ink hover:underline"
-                      >
-                        Ghi đè: Tôi đã trả lời đúng
-                      </button>
-                    )}
-                </div>
-
-                <button
-                  type="button"
-                  disabled={isExiting}
-                  onClick={handleContinue}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-ink px-5 py-2 text-sm font-medium text-surface transition hover:bg-ink/90 disabled:opacity-60"
-                >
-                  <span>
-                    Tiếp tục
-                    {autoAdvanceSec > 0 ? ` (${autoAdvanceSec}s)` : ''}
-                  </span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          )}
+            )}
           </section>
         </div>
       )}
