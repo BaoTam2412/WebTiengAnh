@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, BookOpen, CloudUpload, LogOut, X } from 'lucide-react';
 import Navbar from './components/Layout/Navbar';
 import HomeView from './components/DeckManager/HomeView';
+import FolderView from './components/DeckManager/FolderView';
 import DeckDetail from './components/DeckManager/DeckDetail';
 import DeckFormModal from './components/DeckManager/DeckFormModal';
+import FolderFormModal from './components/DeckManager/FolderFormModal';
 import FlashcardMode from './components/Flashcard/FlashcardMode';
 import LearnMode from './components/Learn/LearnMode';
 import TestMode from './components/Test/TestMode';
@@ -19,28 +21,43 @@ import {
   deleteDeckInDb,
   fetchUserDecks,
   importDecksToDb,
+  moveDecksToFolderInDb,
+  renameFolderInDecksDb,
   touchDeckOpenedInDb,
   updateCardInDb,
   updateCardStatusInDb,
   updateDeckInDb,
 } from './services/deckService';
 import {
+  createCloudFolder,
+  deleteCloudFolder,
+  fetchCloudFolders,
+  loadLocalFolders,
+  renameCloudFolder,
+  saveLocalFolders,
+} from './services/folderService';
+import {
   getLegacyLocalDecks,
   isLocalDecksMigrated,
   markLocalDecksMigrated,
 } from './utils/storage';
-import { buildDeckPath, useRouter } from './utils/router';
+import { buildDeckPath, buildFolderPath, useRouter } from './utils/router';
 
 export default function App() {
   const { user, loading: authLoading, signOut } = useAuth();
   const { route, navigate } = useRouter();
 
   const [decks, setDecks] = useState([]);
+  const [savedFolders, setSavedFolders] = useState([]);
   const [decksLoading, setDecksLoading] = useState(false);
   const [dbError, setDbError] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('Tất cả');
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingDeck, setEditingDeck] = useState(null);
+  const [defaultDeckFolder, setDefaultDeckFolder] = useState('');
+
+  const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
+  const [renamingFolderName, setRenamingFolderName] = useState('');
 
   const [legacyDecks, setLegacyDecks] = useState([]);
   const [migrating, setMigrating] = useState(false);
@@ -54,10 +71,11 @@ export default function App() {
     }
   }, [userId, route.page, navigate]);
 
-  // Tải danh sách bộ thẻ của tài khoản từ Supabase (chỉ tải lại khi đổi tài khoản, không reload khi chuyển tab)
+  // Tải danh sách bộ thẻ & thư mục của tài khoản
   useEffect(() => {
     if (!userId) {
       setDecks([]);
+      setSavedFolders([]);
       setLegacyDecks([]);
       setDbError('');
       return;
@@ -66,11 +84,18 @@ export default function App() {
     let isCancelled = false;
     setDecksLoading(true);
     setDbError('');
+    setSavedFolders(loadLocalFolders(userId));
 
-    fetchUserDecks(userId)
-      .then((rows) => {
-        if (!isCancelled) {
-          setDecks(rows);
+    Promise.all([fetchUserDecks(userId), fetchCloudFolders(userId)])
+      .then(([deckRows, cloudFolders]) => {
+        if (isCancelled) return;
+        setDecks(deckRows);
+        if (Array.isArray(cloudFolders)) {
+          setSavedFolders((prev) => {
+            const merged = Array.from(new Set([...prev, ...cloudFolders]));
+            saveLocalFolders(userId, merged);
+            return merged;
+          });
         }
       })
       .catch((err) => {
@@ -94,10 +119,12 @@ export default function App() {
     };
   }, [userId]);
 
-  const categories = useMemo(() => {
-    const unique = Array.from(new Set(decks.map((d) => d.category || 'Khác')));
-    return ['Tất cả', ...unique];
-  }, [decks]);
+  // Hợp nhất thư mục tự tạo + mọi thư mục (category) đang có trong các bộ thẻ
+  const allFolders = useMemo(() => {
+    const deckFolders = decks.map((d) => (d.category || 'Khác').trim()).filter(Boolean);
+    const merged = [...savedFolders, ...deckFolders];
+    return Array.from(new Set(merged));
+  }, [savedFolders, decks]);
 
   const activeDeck = route.deckId
     ? decks.find((d) => d.id === route.deckId) || null
@@ -120,10 +147,14 @@ export default function App() {
     touchDeckOpened(route.deckId);
   }, [userId, route.deckId, decksLoading, touchDeckOpened]);
 
-  // Đồng bộ tiêu đề tab trình duyệt
+  // Đồng bộ tiêu đề tab trình duyệt theo từng trang (Trang chủ / Thư mục / Bộ thẻ / Học / Kiểm tra)
   useEffect(() => {
     if (!user) {
       document.title = 'Đăng nhập — Sổ Từ Vựng';
+      return;
+    }
+    if (route.page === 'folder' && route.folderName) {
+      document.title = `${route.folderName} — Sổ Từ Vựng`;
       return;
     }
     if (!activeDeck) {
@@ -139,8 +170,152 @@ export default function App() {
     } else {
       document.title = `${activeDeck.title} — Sổ Từ Vựng`;
     }
-  }, [user, activeDeck, route.page]);
+  }, [user, activeDeck, route.page, route.folderName]);
 
+  // ---------------- FOLDER HANDLERS ----------------
+  const handleOpenCreateFolderModal = () => {
+    setRenamingFolderName('');
+    setIsFolderModalOpen(true);
+  };
+
+  const handleOpenRenameFolderModal = (folderName) => {
+    setRenamingFolderName(folderName);
+    setIsFolderModalOpen(true);
+  };
+
+  const handleSubmitFolderModal = async (newName) => {
+    if (!userId) return;
+    setDbError('');
+
+    if (renamingFolderName) {
+      const oldName = renamingFolderName;
+      if (oldName === newName) {
+        setIsFolderModalOpen(false);
+        setRenamingFolderName('');
+        return;
+      }
+
+      const prevDecks = decks;
+      const prevFolders = savedFolders;
+
+      // Optimistic update: đổi tên thư mục và toàn bộ bộ thẻ trong thư mục đó
+      setDecks((prev) =>
+        prev.map((d) =>
+          (d.category || 'Khác') === oldName ? { ...d, category: newName } : d
+        )
+      );
+      setSavedFolders((prev) => {
+        const replaced = prev.map((f) => (f === oldName ? newName : f));
+        if (!replaced.includes(newName)) replaced.push(newName);
+        const unique = Array.from(new Set(replaced));
+        saveLocalFolders(userId, unique);
+        return unique;
+      });
+
+      setIsFolderModalOpen(false);
+      setRenamingFolderName('');
+
+      if (route.page === 'folder' && route.folderName === oldName) {
+        navigate(buildFolderPath(newName), { replace: true });
+      }
+
+      try {
+        await renameFolderInDecksDb(userId, oldName, newName);
+        await renameCloudFolder(userId, oldName, newName);
+      } catch (err) {
+        setDecks(prevDecks);
+        setSavedFolders(prevFolders);
+        saveLocalFolders(userId, prevFolders);
+        setDbError(err?.message || 'Không thể đổi tên thư mục.');
+      }
+    } else {
+      // Tạo thư mục mới và mở thẳng trang thư mục đó
+      setSavedFolders((prev) => {
+        const next = Array.from(new Set([...prev, newName]));
+        saveLocalFolders(userId, next);
+        return next;
+      });
+      setIsFolderModalOpen(false);
+      navigate(buildFolderPath(newName));
+      createCloudFolder(userId, newName).catch(() => {});
+    }
+  };
+
+  const handleDeleteFolder = async (folderName) => {
+    if (!userId) return;
+    const decksInFolder = decks.filter(
+      (d) => (d.category || 'Khác') === folderName
+    );
+
+    if (folderName === 'Khác' && decksInFolder.length > 0) {
+      window.alert(
+        'Thư mục "Khác" đang chứa bộ thẻ. Hãy chuyển bộ thẻ sang thư mục khác hoặc đổi tên thư mục này.'
+      );
+      return;
+    }
+
+    const message =
+      decksInFolder.length > 0
+        ? `Xóa thư mục "${folderName}"? (${decksInFolder.length} bộ thẻ bên trong sẽ được chuyển sang thư mục "Khác", không bị mất từ vựng.)`
+        : `Xóa thư mục trống "${folderName}"?`;
+
+    if (!window.confirm(message)) return;
+
+    setDbError('');
+    const prevDecks = decks;
+    const prevFolders = savedFolders;
+
+    if (decksInFolder.length > 0) {
+      setDecks((prev) =>
+        prev.map((d) =>
+          (d.category || 'Khác') === folderName ? { ...d, category: 'Khác' } : d
+        )
+      );
+    }
+    setSavedFolders((prev) => {
+      const next = prev.filter((f) => f !== folderName);
+      saveLocalFolders(userId, next);
+      return next;
+    });
+
+    if (route.page === 'folder' && route.folderName === folderName) {
+      navigate('/', { replace: true });
+    }
+
+    try {
+      if (decksInFolder.length > 0) {
+        await renameFolderInDecksDb(userId, folderName, 'Khác');
+      }
+      await deleteCloudFolder(userId, folderName);
+    } catch (err) {
+      setDecks(prevDecks);
+      setSavedFolders(prevFolders);
+      saveLocalFolders(userId, prevFolders);
+      setDbError(err?.message || 'Không thể xóa thư mục.');
+    }
+  };
+
+  const handleMoveDecksToFolder = async (deckIds, targetFolder) => {
+    if (!userId || !deckIds || deckIds.length === 0) return;
+    setDbError('');
+    const idSet = new Set(deckIds);
+    const prevDecks = decks;
+
+    setDecks((prev) =>
+      prev.map((d) =>
+        idSet.has(d.id) ? { ...d, category: targetFolder } : d
+      )
+    );
+
+    try {
+      await moveDecksToFolderInDb(userId, deckIds, targetFolder);
+    } catch (err) {
+      setDecks(prevDecks);
+      setDbError(err?.message || 'Không thể chuyển bộ thẻ vào thư mục.');
+    }
+  };
+
+  // ---------------- LEGACY & AUTH HANDLERS ----------------
   const handleMigrateLegacyDecks = async () => {
     if (!user || legacyDecks.length === 0 || migrating) return;
     setMigrating(true);
@@ -171,13 +346,18 @@ export default function App() {
     }
   };
 
-  const handleOpenCreateModal = () => {
+  // ---------------- DECK & CARD HANDLERS ----------------
+  const handleOpenCreateModal = (presetFolder = '') => {
     setEditingDeck(null);
+    setDefaultDeckFolder(
+      presetFolder || (route.page === 'folder' ? route.folderName || '' : '')
+    );
     setIsModalOpen(true);
   };
 
   const handleOpenEditModal = (deck) => {
     setEditingDeck(deck);
+    setDefaultDeckFolder('');
     setIsModalOpen(true);
   };
 
@@ -232,7 +412,6 @@ export default function App() {
     try {
       const imported = await importDecksToDb(user.id, SAMPLE_DECKS);
       setDecks((prev) => [...imported, ...prev]);
-      setSelectedCategory('Tất cả');
     } catch (err) {
       setDbError(err?.message || 'Không thể tạo bộ thẻ mẫu.');
     } finally {
@@ -380,7 +559,10 @@ export default function App() {
     return <AuthPage />;
   }
 
-  const isHomePage = route.page === 'home' || route.page === 'login';
+  const isSidebarLayout =
+    route.page === 'home' || route.page === 'login' || route.page === 'folder';
+  const activeFolderName = route.page === 'folder' ? route.folderName : null;
+
   const legacyCardCount = legacyDecks.reduce(
     (sum, d) => sum + (d.cards?.length || 0),
     0
@@ -404,18 +586,22 @@ export default function App() {
         </div>
       )}
 
-      {isHomePage ? (
-        /* Trang chủ: bố cục 2 cột giữ nguyên */
+      {isSidebarLayout ? (
+        /* Trang chủ (Mở gần đây) & Trang riêng từng Thư mục (/folder/:name) */
         <div className="min-h-screen bg-paper text-ink lg:flex">
           <Navbar
             user={user}
             decks={decks}
-            activeDeckId={null}
-            categories={categories}
-            selectedCategory={selectedCategory}
-            onSelectCategory={setSelectedCategory}
+            folders={allFolders}
+            activeFolderName={activeFolderName}
             onGoHome={() => navigate('/')}
-            onCreateDeck={handleOpenCreateModal}
+            onSelectFolder={(folderName) =>
+              navigate(buildFolderPath(folderName))
+            }
+            onCreateFolder={handleOpenCreateFolderModal}
+            onRenameFolder={handleOpenRenameFolderModal}
+            onDeleteFolder={handleDeleteFolder}
+            onCreateDeck={() => handleOpenCreateModal()}
             onSignOut={handleSignOut}
           />
 
@@ -461,17 +647,34 @@ export default function App() {
 
             {decksLoading ? (
               <main className="mx-auto max-w-5xl px-5 py-16 text-center text-sm text-muted sm:px-8">
-                Đang tải danh sách bộ thẻ...
+                Đang tải dữ liệu...
               </main>
-            ) : (
-              <HomeView
-                decks={decks}
-                selectedCategory={selectedCategory}
+            ) : activeFolderName ? (
+              <FolderView
+                folderName={activeFolderName}
+                allDecks={decks}
                 onSelectDeck={(id) => {
                   touchDeckOpened(id);
                   navigate(buildDeckPath(id));
                 }}
-                onCreateDeck={handleOpenCreateModal}
+                onCreateDeckInFolder={(name) => handleOpenCreateModal(name)}
+                onRenameFolder={handleOpenRenameFolderModal}
+                onDeleteFolder={handleDeleteFolder}
+                onMoveDecksToFolder={handleMoveDecksToFolder}
+                onEditDeck={handleOpenEditModal}
+                onDeleteDeck={handleDeleteDeck}
+              />
+            ) : (
+              <HomeView
+                decks={decks}
+                onSelectDeck={(id) => {
+                  touchDeckOpened(id);
+                  navigate(buildDeckPath(id));
+                }}
+                onSelectFolder={(folderName) =>
+                  navigate(buildFolderPath(folderName))
+                }
+                onCreateDeck={() => handleOpenCreateModal('')}
                 onEditDeck={handleOpenEditModal}
                 onDeleteDeck={handleDeleteDeck}
                 onResetSamples={handleResetSamples}
@@ -480,11 +683,11 @@ export default function App() {
           </div>
         </div>
       ) : (
-        /* Trang riêng biệt cho từng bộ thẻ / chế độ học */
+        /* Trang riêng biệt cho từng bộ thẻ / chế độ học / kiểm tra */
         <div className="min-h-screen bg-paper text-ink">
           <header className="sticky top-0 z-20 border-b border-ink/15 bg-paper/95">
             <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-5 sm:px-8">
-              <div className="flex min-w-0 items-center gap-3">
+              <div className="flex min-w-0 items-center gap-2.5">
                 <a
                   href="/"
                   onClick={(e) => {
@@ -506,8 +709,29 @@ export default function App() {
 
                 {activeDeck && (
                   <>
+                    <span className="hidden text-muted sm:inline">/</span>
+                    <a
+                      href={buildFolderPath(activeDeck.category || 'Khác')}
+                      onClick={(e) => {
+                        if (
+                          e.metaKey ||
+                          e.ctrlKey ||
+                          e.shiftKey ||
+                          e.button !== 0
+                        ) {
+                          return;
+                        }
+                        e.preventDefault();
+                        navigate(
+                          buildFolderPath(activeDeck.category || 'Khác')
+                        );
+                      }}
+                      className="hidden shrink-0 text-sm text-muted transition hover:text-ink sm:inline"
+                    >
+                      {activeDeck.category || 'Khác'}
+                    </a>
                     <span className="text-muted">/</span>
-                    <span className="truncate text-sm text-muted">
+                    <span className="truncate text-sm text-ink">
                       {activeDeck.title}
                     </span>
                   </>
@@ -613,11 +837,25 @@ export default function App() {
       <DeckFormModal
         isOpen={isModalOpen}
         initialDeck={editingDeck}
+        defaultFolder={defaultDeckFolder}
+        folders={allFolders}
         onClose={() => {
           setIsModalOpen(false);
           setEditingDeck(null);
+          setDefaultDeckFolder('');
         }}
         onSubmit={handleSubmitDeckModal}
+      />
+
+      <FolderFormModal
+        isOpen={isFolderModalOpen}
+        initialName={renamingFolderName}
+        existingFolders={allFolders}
+        onClose={() => {
+          setIsFolderModalOpen(false);
+          setRenamingFolderName('');
+        }}
+        onSubmit={handleSubmitFolderModal}
       />
     </>
   );

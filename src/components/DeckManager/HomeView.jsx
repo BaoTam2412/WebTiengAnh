@@ -1,6 +1,14 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpDown, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
-import { buildDeckPath } from '../../utils/router';
+import {
+  ArrowUpDown,
+  Folder,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import { buildDeckPath, buildFolderPath } from '../../utils/router';
 import { loadSettings, saveSettings } from '../../utils/storage';
 
 const SORT_OPTIONS = [
@@ -11,15 +19,17 @@ const SORT_OPTIONS = [
 
 export default function HomeView({
   decks,
-  selectedCategory,
   onSelectDeck,
+  onSelectFolder,
   onCreateDeck,
   onEditDeck,
   onDeleteDeck,
   onResetSamples,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState(() => loadSettings().homeSortBy || 'recent');
+  const [sortBy, setSortBy] = useState(
+    () => loadSettings().homeSortBy || 'recent'
+  );
 
   const handleChangeSort = (nextSort) => {
     setSortBy(nextSort);
@@ -29,13 +39,10 @@ export default function HomeView({
   const filteredDecks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const matched = decks.filter((deck) => {
-      const matchCategory =
-        selectedCategory === 'Tất cả' ||
-        (deck.category || 'Khác') === selectedCategory;
-      if (!matchCategory) return false;
       if (!q) return true;
       return (
         deck.title.toLowerCase().includes(q) ||
+        (deck.category || '').toLowerCase().includes(q) ||
         (deck.description || '').toLowerCase().includes(q) ||
         deck.cards.some(
           (c) =>
@@ -58,12 +65,12 @@ export default function HomeView({
           sensitivity: 'base',
         });
       }
-      // 'recent': ưu tiên bộ thẻ vừa bấm mở gần nhất, sau đó tới thời điểm tạo
+      // Mặc định Trang chủ: các bộ thẻ vừa mở gần đây lên đầu (giống Recents của Quizlet)
       const timeA = Date.parse(a.lastOpenedAt || a.createdAt || 0) || 0;
       const timeB = Date.parse(b.lastOpenedAt || b.createdAt || 0) || 0;
       return timeB - timeA;
     });
-  }, [decks, searchQuery, selectedCategory, sortBy]);
+  }, [decks, searchQuery, sortBy]);
 
   return (
     <main className="mx-auto max-w-5xl px-5 py-8 sm:px-8 lg:py-10">
@@ -71,10 +78,10 @@ export default function HomeView({
       <header className="mb-8 flex flex-col gap-4 border-b border-ink/15 pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-medium uppercase tracking-wider text-muted">
-            {selectedCategory === 'Tất cả' ? 'Tất cả bộ thẻ' : selectedCategory}
+            Trang chủ
           </p>
           <h1 className="mt-1 font-serif text-3xl font-semibold tracking-tight text-ink">
-            Danh sách bộ từ vựng
+            Mở gần đây
           </h1>
         </div>
 
@@ -120,6 +127,7 @@ export default function HomeView({
               (c) => c.status === 'mastered'
             ).length;
             const progress = total > 0 ? Math.round((mastered / total) * 100) : 0;
+            const folderName = deck.category || 'Khác';
 
             return (
               <a
@@ -136,9 +144,20 @@ export default function HomeView({
               >
                 <div>
                   <div className="mb-3 flex items-center justify-between gap-2">
-                    <span className="rounded-sm border border-ink/15 bg-paper px-2 py-0.5 text-xs font-medium text-muted">
-                      {deck.category || 'Khác'}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onSelectFolder(folderName);
+                      }}
+                      title={`Mở thư mục ${folderName}`}
+                      data-href={buildFolderPath(folderName)}
+                      className="inline-flex items-center gap-1 rounded-sm border border-ink/15 bg-paper px-2 py-0.5 text-xs font-medium text-muted transition hover:border-ink/40 hover:text-ink"
+                    >
+                      <Folder className="h-3 w-3" />
+                      <span>{folderName}</span>
+                    </button>
 
                     <div className="flex items-center gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
                       <button
@@ -207,7 +226,7 @@ export default function HomeView({
           <p className="mt-1 text-sm text-muted">
             {decks.length === 0
               ? 'Tạo bộ thẻ mới hoặc khôi phục 2 bộ mẫu Giao tiếp & TOEIC.'
-              : 'Thử từ khóa khác hoặc chuyển về mục Tất cả.'}
+              : 'Thử từ khóa khác.'}
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
             <button

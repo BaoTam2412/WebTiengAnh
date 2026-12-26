@@ -136,3 +136,41 @@ create policy "study_progress_delete_own"
   on public.study_progress for delete
   to authenticated
   using ((select auth.uid()) = user_id);
+
+-- 8. Bảng lưu danh sách thư mục (giữ cả thư mục rỗng và đồng bộ giữa laptop & điện thoại)
+create table if not exists public.folders (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  name text not null,
+  created_at timestamptz not null default now(),
+  unique (user_id, name)
+);
+
+grant select, insert, update, delete on public.folders to authenticated;
+
+alter table public.folders enable row level security;
+
+drop policy if exists "folders_select_own" on public.folders;
+create policy "folders_select_own"
+  on public.folders for select
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+drop policy if exists "folders_insert_own" on public.folders;
+create policy "folders_insert_own"
+  on public.folders for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "folders_update_own" on public.folders;
+create policy "folders_update_own"
+  on public.folders for update
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "folders_delete_own" on public.folders;
+create policy "folders_delete_own"
+  on public.folders for delete
+  to authenticated
+  using ((select auth.uid()) = user_id);

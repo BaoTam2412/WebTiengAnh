@@ -77,6 +77,27 @@ export async function updateDeckInDb(deckId, { title, description, category }) {
   if (error) throw error;
 }
 
+export async function renameFolderInDecksDb(userId, oldName, newName) {
+  const { error } = await supabase
+    .from('decks')
+    .update({ category: newName })
+    .eq('user_id', userId)
+    .eq('category', oldName);
+
+  if (error) throw error;
+}
+
+export async function moveDecksToFolderInDb(userId, deckIds, targetFolder) {
+  if (!deckIds || deckIds.length === 0) return;
+  const { error } = await supabase
+    .from('decks')
+    .update({ category: targetFolder })
+    .eq('user_id', userId)
+    .in('id', deckIds);
+
+  if (error) throw error;
+}
+
 export async function deleteDeckInDb(deckId) {
   const { error } = await supabase.from('decks').delete().eq('id', deckId);
   if (error) throw error;

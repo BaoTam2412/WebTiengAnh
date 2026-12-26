@@ -1,22 +1,39 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 
-const PRESET_CATEGORIES = ['Giao tiếp', 'TOEIC', 'IELTS', 'Công việc', 'Khác'];
-
-export default function DeckFormModal({ isOpen, initialDeck, onClose, onSubmit }) {
+export default function DeckFormModal({
+  isOpen,
+  initialDeck,
+  defaultFolder = '',
+  folders = [],
+  onClose,
+  onSubmit,
+}) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('Giao tiếp');
+  const [category, setCategory] = useState('');
   const [error, setError] = useState('');
+
+  const folderOptions = useMemo(() => {
+    const base = [...folders];
+    if (initialDeck?.category) base.push(initialDeck.category);
+    if (defaultFolder) base.push(defaultFolder);
+    return Array.from(new Set(base.map((f) => String(f || '').trim()).filter(Boolean)));
+  }, [folders, initialDeck, defaultFolder]);
 
   useEffect(() => {
     if (isOpen) {
       setTitle(initialDeck?.title || '');
       setDescription(initialDeck?.description || '');
-      setCategory(initialDeck?.category || 'Giao tiếp');
+      setCategory(
+        initialDeck?.category ||
+          defaultFolder ||
+          folderOptions[0] ||
+          ''
+      );
       setError('');
     }
-  }, [isOpen, initialDeck]);
+  }, [isOpen, initialDeck, defaultFolder, folderOptions]);
 
   if (!isOpen) return null;
 
@@ -82,27 +99,37 @@ export default function DeckFormModal({ isOpen, initialDeck, onClose, onSubmit }
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-ink">
-              Chủ đề
+              Thư mục
             </label>
-            <div className="flex flex-wrap gap-1.5">
-              {PRESET_CATEGORIES.map((cat) => {
-                const active = category === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategory(cat)}
-                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
-                      active
-                        ? 'border-ink bg-ink text-surface'
-                        : 'border-ink/15 bg-surface text-muted hover:text-ink'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
-            </div>
+            {folderOptions.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {folderOptions.map((cat) => {
+                  const active = category === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setCategory(cat)}
+                      className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+                        active
+                          ? 'border-ink bg-ink text-surface'
+                          : 'border-ink/15 bg-surface text-muted hover:text-ink'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <input
+                type="text"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                placeholder="Nhập tên thư mục (tùy chọn)"
+                className="w-full rounded-md border border-ink/15 bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted outline-none focus:border-ink"
+              />
+            )}
           </div>
 
           <div>
