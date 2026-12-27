@@ -7,6 +7,7 @@ const MIGRATED_PREFIX = 'vocaspark_migrated_v1_';
 const DEFAULT_SETTINGS = {
   flashcardAutoAudio: true,
   learnAutoAudio: true,
+  learnAutoAdvance: true,
   homeSortBy: 'recent',
 };
 

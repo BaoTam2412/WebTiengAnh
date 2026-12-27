@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  FastForward,
   HelpCircle,
   RotateCcw,
   Settings,
@@ -121,6 +122,9 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
   ); // 'mixed' | 'mcq' | 'written'
   const [autoAudio, setAutoAudio] = useState(
     () => loadSettings().learnAutoAudio
+  );
+  const [autoAdvance, setAutoAdvance] = useState(
+    () => loadSettings().learnAutoAdvance
   );
   const [showSettings, setShowSettings] = useState(false);
 
@@ -306,6 +310,21 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
     });
   };
 
+  const handleToggleAutoAdvance = () => {
+    setAutoAdvance((prev) => {
+      const next = !prev;
+      saveSettings({ learnAutoAdvance: next });
+      if (!next) {
+        window.clearTimeout(autoTimerRef.current);
+        window.clearInterval(countdownIntervalRef.current);
+        autoTimerRef.current = null;
+        countdownIntervalRef.current = null;
+        setAutoAdvanceSec(0);
+      }
+      return next;
+    });
+  };
+
   const recordOutcome = useCallback(
     (isCorrect, userAnswer = '', gaveUp = false) => {
       if (!currentItem || !currentCard || feedback) return;
@@ -419,9 +438,15 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
     queue,
   ]);
 
-  // Tự động chuyển sang câu mới sau 3 giây khi trả lời đúng (câu sai chờ người dùng bấm Tiếp tục)
+  // Tự động chuyển sang câu mới sau 3 giây khi trả lời đúng (nếu bật tùy chọn autoAdvance)
   useEffect(() => {
-    if (!feedback || !feedback.isCorrect || feedback.overridden || isFinished) {
+    if (
+      !autoAdvance ||
+      !feedback ||
+      !feedback.isCorrect ||
+      feedback.overridden ||
+      isFinished
+    ) {
       setAutoAdvanceSec(0);
       return undefined;
     }
@@ -441,7 +466,7 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
       autoTimerRef.current = null;
       countdownIntervalRef.current = null;
     };
-  }, [feedback, isFinished, handleContinue]);
+  }, [autoAdvance, feedback, isFinished, handleContinue]);
 
   // Keyboard shortcuts: 1-4 for MCQ, Enter for Continue after feedback
   useEffect(() => {
@@ -587,6 +612,38 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
                   >
                     <span
                       className={`inline-block h-3.5 w-3.5 rounded-sm transition-transform ${autoAudio
+                        ? 'translate-x-4 bg-surface'
+                        : 'translate-x-0.5 bg-muted'
+                        }`}
+                    />
+                  </button>
+                </label>
+
+                <label className="mt-3 flex cursor-pointer items-center justify-between gap-3 border-t border-ink/10 pt-3">
+                  <span className="flex items-start gap-2">
+                    <FastForward className="mt-0.5 h-4 w-4 shrink-0 text-terracotta" />
+                    <span>
+                      <span className="block text-sm font-medium text-ink">
+                        Tự động chuyển câu
+                      </span>
+                      <span className="block text-xs text-muted">
+                        Tự lướt qua sau 3 giây khi đúng
+                      </span>
+                    </span>
+                  </span>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={autoAdvance}
+                    onClick={handleToggleAutoAdvance}
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-sm border transition ${autoAdvance
+                      ? 'border-sage bg-sage'
+                      : 'border-ink/25 bg-paper'
+                      }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 rounded-sm transition-transform ${autoAdvance
                         ? 'translate-x-4 bg-surface'
                         : 'translate-x-0.5 bg-muted'
                         }`}
@@ -947,7 +1004,7 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
                     </button>
                   </div>
 
-                  {feedback.isCorrect && !feedback.overridden && (
+                  {autoAdvance && feedback.isCorrect && !feedback.overridden && (
                     <div className="mt-3 h-0.5 w-full overflow-hidden bg-sage/20">
                       <div className="learn-countdown-bar h-full w-full bg-sage" />
                     </div>
