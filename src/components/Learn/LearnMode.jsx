@@ -100,9 +100,39 @@ function validateLearnProgress(saved, cards) {
   };
 }
 
-export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) {
+export default function LearnMode({
+  userId,
+  deck,
+  studyScope = null,
+  onExit,
+  onUpdateCardStatus,
+  onReviewCard,
+}) {
+  const scopedCards = useMemo(() => {
+    if (studyScope?.cardIds && studyScope.cardIds.length > 0) {
+      const idSet = new Set(studyScope.cardIds);
+      const matched = deck.cards.filter((c) => idSet.has(c.id));
+      if (matched.length > 0) return matched;
+    }
+    return deck.cards;
+  }, [deck.cards, studyScope]);
+
+  const scopeBadgeLabel = useMemo(() => {
+    if (!studyScope) return null;
+    if (studyScope.scope === 'due') return `Cần ôn hôm nay (${scopedCards.length} từ)`;
+    if (studyScope.scope === 'unmastered') return `Từ chưa thuộc (${scopedCards.length} từ)`;
+    if (studyScope.scope === 'custom') return `Từ đã chọn (${scopedCards.length} từ)`;
+    return `Toàn bộ (${scopedCards.length} từ)`;
+  }, [studyScope, scopedCards.length]);
+
   const initialSaved = useMemo(
-    () => validateLearnProgress(loadLocalProgress(userId, deck.id, 'learn'), deck.cards),
+    () =>
+      studyScope
+        ? null
+        : validateLearnProgress(
+            loadLocalProgress(userId, deck.id, 'learn'),
+            deck.cards
+          ),
     // Chỉ đọc 1 lần lúc mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
@@ -112,7 +142,7 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
     () =>
       initialSaved
         ? initialSaved.queue
-        : buildQueue(deck.cards, 'mixed', deck.cards.length),
+        : buildQueue(scopedCards, 'mixed', deck.cards.length),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
@@ -130,7 +160,7 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
 
   const [queue, setQueue] = useState(initialQueue);
   const [sessionCardCount, setSessionCardCount] = useState(
-    () => initialSaved?.sessionCardCount || deck.cards.length
+    () => initialSaved?.sessionCardCount || scopedCards.length
   );
   const [totalSteps, setTotalSteps] = useState(
     () => initialSaved?.totalSteps || initialQueue.length
@@ -200,6 +230,7 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
 
   // Tải tiến trình mới hơn từ Supabase nếu người dùng học dở ở trình duyệt/thiết bị khác
   useEffect(() => {
+    if (studyScope) return undefined;
     let cancelled = false;
     loadCloudProgress(userId, deck.id, 'learn').then((cloud) => {
       if (cancelled || hasInteractedRef.current) return;
@@ -278,7 +309,7 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
   }, [currentItem, feedback]);
 
   const restartSession = useCallback(
-    (nextMode = questionMode, targetCards = deck.cards) => {
+    (nextMode = questionMode, targetCards = scopedCards) => {
       clearTransitionTimers();
       isExitingRef.current = false;
       setIsExiting(false);
@@ -299,7 +330,7 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
       setFeedback(null);
       setCardAnimKey((k) => k + 1);
     },
-    [clearTransitionTimers, deck.cards, questionMode]
+    [clearTransitionTimers, deck.cards.length, questionMode, scopedCards]
   );
 
   const handleToggleAutoAudio = () => {
@@ -340,7 +371,11 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
 
       if (!isCorrect) {
         setMissedCardIds((prev) => new Set(prev).add(currentCard.id));
-        onUpdateCardStatus(deck.id, currentCard.id, 'learning');
+        if (onReviewCard) {
+          onReviewCard(deck.id, currentCard.id, 'again');
+        } else {
+          onUpdateCardStatus(deck.id, currentCard.id, 'learning');
+        }
       }
 
       setFeedback({ isCorrect, userAnswer, gaveUp });
@@ -356,6 +391,7 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
       currentItem,
       deck.id,
       feedback,
+      onReviewCard,
       onUpdateCardStatus,
     ]
   );
@@ -406,7 +442,12 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
           (item) => item.cardId === currentCard.id
         );
         if (!hasMoreStepsForCard) {
-          onUpdateCardStatus(deck.id, currentCard.id, 'mastered');
+          if (onReviewCard) {
+            const quality = missedCardIds.has(currentCard.id) ? 'hard' : 'good';
+            onReviewCard(deck.id, currentCard.id, quality);
+          } else {
+            onUpdateCardStatus(deck.id, currentCard.id, 'mastered');
+          }
         }
         setQueue(rest);
       } else {
@@ -434,6 +475,8 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
     currentItem,
     deck.id,
     feedback,
+    missedCardIds,
+    onReviewCard,
     onUpdateCardStatus,
     queue,
   ]);
@@ -518,7 +561,14 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
           </button>
 
           <div>
-            <p className="text-xs text-muted">Chế độ Học</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs text-muted">Chế độ Học</p>
+              {scopeBadgeLabel && (
+                <span className="rounded-sm border border-ink/15 bg-surface px-1.5 py-0.5 text-[11px] font-medium text-muted">
+                  {scopeBadgeLabel}
+                </span>
+              )}
+            </div>
             <h1 className="font-serif text-lg font-semibold text-ink">
               {deck.title}
             </h1>
@@ -655,7 +705,7 @@ export default function LearnMode({ userId, deck, onExit, onUpdateCardStatus }) 
                   <button
                     type="button"
                     onClick={() => {
-                      restartSession(questionMode, deck.cards);
+                      restartSession(questionMode, scopedCards);
                       setShowSettings(false);
                     }}
                     className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-ink/15 bg-paper px-3 py-1.5 text-xs font-medium text-ink transition hover:border-ink/40"

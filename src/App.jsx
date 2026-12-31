@@ -25,9 +25,12 @@ import {
   renameFolderInDecksDb,
   touchDeckOpenedInDb,
   updateCardInDb,
+  updateCardReviewInDb,
   updateCardStatusInDb,
   updateDeckInDb,
 } from './services/deckService';
+import { calculateNextSrs } from './utils/srs';
+import { clearCloudProgress, clearLocalProgress } from './utils/studyProgress';
 import {
   createCloudFolder,
   deleteCloudFolder,
@@ -61,6 +64,7 @@ export default function App() {
 
   const [legacyDecks, setLegacyDecks] = useState([]);
   const [migrating, setMigrating] = useState(false);
+  const [studyScope, setStudyScope] = useState(null); // { deckId, mode, scope, cardIds }
 
   const userId = user?.id || null;
 
@@ -502,6 +506,47 @@ export default function App() {
     });
   };
 
+  const handleReviewCard = (deckId, cardId, quality) => {
+    const targetDeck = decks.find((d) => d.id === deckId);
+    const targetCard = targetDeck?.cards.find((c) => c.id === cardId);
+    if (!targetCard) return;
+
+    const nextSrs = calculateNextSrs(targetCard, quality);
+    setDecks((prev) =>
+      prev.map((d) => {
+        if (d.id !== deckId) return d;
+        return {
+          ...d,
+          cards: d.cards.map((c) =>
+            c.id === cardId ? { ...c, ...nextSrs } : c
+          ),
+        };
+      })
+    );
+
+    updateCardReviewInDb(userId, cardId, nextSrs).catch((err) => {
+      setDbError(err?.message || 'Không thể lưu lịch ôn lặp lại ngắt quãng.');
+    });
+  };
+
+  const handleStartStudyMode = (deckId, mode, scopeConfig) => {
+    const modeKey = mode === 'flashcard' ? 'flashcard' : 'learn';
+    // Xóa tiến trình cũ khi người dùng chọn phạm vi ôn tập mới từ hộp thoại
+    if (scopeConfig) {
+      clearLocalProgress(userId, deckId, modeKey);
+      clearCloudProgress(userId, deckId, modeKey);
+      setStudyScope({
+        deckId,
+        mode: modeKey,
+        scope: scopeConfig.scope || 'all',
+        cardIds: scopeConfig.cardIds || null,
+      });
+    } else {
+      setStudyScope(null);
+    }
+    navigate(buildDeckPath(deckId, mode));
+  };
+
   const handleDeleteCard = async (deckId, cardId) => {
     const confirmed = window.confirm('Xóa từ này khỏi bộ thẻ?');
     if (!confirmed) return;
@@ -794,15 +839,31 @@ export default function App() {
             <FlashcardMode
               userId={userId}
               deck={activeDeck}
+              studyScope={
+                studyScope &&
+                studyScope.deckId === activeDeck.id &&
+                studyScope.mode === 'flashcard'
+                  ? studyScope
+                  : null
+              }
               onExit={() => navigate(buildDeckPath(activeDeck.id))}
               onUpdateCardStatus={handleUpdateCardStatus}
+              onReviewCard={handleReviewCard}
             />
           ) : route.page === 'learn' ? (
             <LearnMode
               userId={userId}
               deck={activeDeck}
+              studyScope={
+                studyScope &&
+                studyScope.deckId === activeDeck.id &&
+                studyScope.mode === 'learn'
+                  ? studyScope
+                  : null
+              }
               onExit={() => navigate(buildDeckPath(activeDeck.id))}
               onUpdateCardStatus={handleUpdateCardStatus}
+              onReviewCard={handleReviewCard}
             />
           ) : route.page === 'test' ? (
             <TestMode
@@ -813,11 +874,11 @@ export default function App() {
             <DeckDetail
               deck={activeDeck}
               onBack={() => navigate('/')}
-              onStartFlashcard={() =>
-                navigate(buildDeckPath(activeDeck.id, 'flashcard'))
+              onStartFlashcard={(scopeConfig) =>
+                handleStartStudyMode(activeDeck.id, 'flashcard', scopeConfig)
               }
-              onStartLearn={() =>
-                navigate(buildDeckPath(activeDeck.id, 'learn'))
+              onStartLearn={(scopeConfig) =>
+                handleStartStudyMode(activeDeck.id, 'learn', scopeConfig)
               }
               onStartTest={() =>
                 navigate(buildDeckPath(activeDeck.id, 'test'))

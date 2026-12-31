@@ -10,9 +10,11 @@ import {
 } from 'lucide-react';
 import { buildDeckPath, buildFolderPath } from '../../utils/router';
 import { loadSettings, saveSettings } from '../../utils/storage';
+import { getDeckDueCounts } from '../../utils/srs';
 
 const SORT_OPTIONS = [
   { id: 'recent', label: 'Vừa mở gần đây' },
+  { id: 'due', label: 'Cần ôn trước' },
   { id: 'title-asc', label: 'Tiêu đề (A → Z)' },
   { id: 'title-desc', label: 'Tiêu đề (Z → A)' },
 ];
@@ -53,6 +55,11 @@ export default function HomeView({
     });
 
     return [...matched].sort((a, b) => {
+      if (sortBy === 'due') {
+        const dueA = getDeckDueCounts(a.cards).dueCount;
+        const dueB = getDeckDueCounts(b.cards).dueCount;
+        if (dueB !== dueA) return dueB - dueA;
+      }
       if (sortBy === 'title-asc') {
         return a.title.localeCompare(b.title, 'vi', {
           numeric: true,
@@ -126,6 +133,7 @@ export default function HomeView({
             const mastered = deck.cards.filter(
               (c) => c.status === 'mastered'
             ).length;
+            const { dueCount } = getDeckDueCounts(deck.cards);
             const progress = total > 0 ? Math.round((mastered / total) * 100) : 0;
             const folderName = deck.category || 'Khác';
 
@@ -199,11 +207,19 @@ export default function HomeView({
                 </div>
 
                 <div className="mt-6 border-t border-ink/10 pt-3.5">
-                  <div className="mb-2 flex items-center justify-between text-xs">
+                  <div className="mb-2 flex items-center justify-between gap-2 text-xs">
                     <span className="font-medium text-ink">
                       {total} từ • Đã thuộc {mastered}
                     </span>
-                    <span className="font-medium text-sage">{progress}%</span>
+                    {total > 0 && dueCount > 0 ? (
+                      <span className="font-medium text-terracotta">
+                        Cần ôn: {dueCount} từ
+                      </span>
+                    ) : (
+                      <span className="font-medium text-sage">
+                        {total > 0 ? 'Đã xong lịch ôn' : `${progress}%`}
+                      </span>
+                    )}
                   </div>
                   <div className="h-1 w-full bg-ink/10">
                     <div

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpenCheck,
+  CalendarClock,
   Check,
   CheckSquare,
   ClipboardCheck,
@@ -14,7 +15,9 @@ import {
   X,
 } from 'lucide-react';
 import { speakEnglish } from '../../utils/speech';
+import { formatNextReviewLabel, getDeckDueCounts, isCardDue } from '../../utils/srs';
 import BulkImportModal from './BulkImportModal';
+import StudyScopeModal from './StudyScopeModal';
 
 const STATUS_META = {
   mastered: {
@@ -104,11 +107,19 @@ export default function DeckDetail({
   const [editError, setEditError] = useState('');
 
   const [comingSoonMsg, setComingSoonMsg] = useState('');
+  const [scopeModalMode, setScopeModalMode] = useState(null); // 'learn' | 'flashcard' | null
+
+  const { dueCount } = useMemo(
+    () => getDeckDueCounts(deck.cards),
+    [deck.cards]
+  );
 
   const filteredCards = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return deck.cards.filter((card) => {
-      if (statusFilter !== 'all' && (card.status || 'new') !== statusFilter) {
+      if (statusFilter === 'due') {
+        if (!isCardDue(card)) return false;
+      } else if (statusFilter !== 'all' && (card.status || 'new') !== statusFilter) {
         return false;
       }
       if (!q) return true;
@@ -170,6 +181,21 @@ export default function DeckDetail({
       setSelectedIds(new Set());
       setIsSelectMode(false);
     }
+  };
+
+  const handleStudySelectedCards = () => {
+    if (selectedIds.size === 0) return;
+    const orderedIds = deck.cards
+      .filter((c) => selectedIds.has(c.id))
+      .map((c) => c.id);
+    if (orderedIds.length === 0) return;
+    onStartLearn({ scope: 'custom', cardIds: orderedIds });
+  };
+
+  const handleQuickStudyDue = () => {
+    const dueIds = deck.cards.filter((c) => isCardDue(c)).map((c) => c.id);
+    if (dueIds.length === 0) return;
+    onStartLearn({ scope: 'due', cardIds: dueIds });
   };
 
   const handleTriggerMode = (modeName, stageLabel) => {
@@ -236,6 +262,22 @@ export default function DeckDetail({
             <span>
               {deck.cards.length} từ • Đã thuộc {masteredCount}
             </span>
+            {deck.cards.length > 0 && (
+              <>
+                <span>•</span>
+                <span
+                  className={
+                    dueCount > 0
+                      ? 'font-medium text-terracotta'
+                      : 'font-medium text-sage'
+                  }
+                >
+                  {dueCount > 0
+                    ? `Cần ôn hôm nay: ${dueCount} từ`
+                    : 'Đã xong lịch ôn hôm nay'}
+                </span>
+              </>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -267,8 +309,33 @@ export default function DeckDetail({
           </p>
         )}
 
+        {/* Thanh nhắc lịch ôn lặp lại ngắt quãng */}
+        {deck.cards.length > 0 && dueCount > 0 && (
+          <div className="mt-5 flex flex-col justify-between gap-3 rounded-md border border-terracotta/35 bg-surface px-4 py-3 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-2.5">
+              <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-terracotta" />
+              <div>
+                <p className="text-sm font-medium text-ink">
+                  Hôm nay có {dueCount} / {deck.cards.length} từ cần ôn lại
+                </p>
+                <p className="text-xs text-muted">
+                  Bấm để chỉ học đúng {dueCount} từ đến hạn, không phải học lại
+                  cả bộ.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleQuickStudyDue}
+              className="shrink-0 rounded-md bg-terracotta px-4 py-2 text-xs font-medium text-surface transition hover:bg-terracotta/90"
+            >
+              Ôn ngay {dueCount} từ
+            </button>
+          </div>
+        )}
+
         {/* Mode Buttons */}
-        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <button
             type="button"
             onClick={() => {
@@ -276,14 +343,14 @@ export default function DeckDetail({
                 setComingSoonMsg('Thêm ít nhất 1 từ vựng để bắt đầu học Thẻ ghi nhớ.');
                 return;
               }
-              onStartFlashcard();
+              setScopeModalMode('flashcard');
             }}
             className="flex items-center gap-3 rounded-md border border-ink/15 bg-surface px-4 py-3 text-left transition hover:border-ink"
           >
             <Layers className="h-4 w-4 shrink-0 text-terracotta" />
             <div>
               <p className="text-sm font-semibold text-ink">Thẻ ghi nhớ</p>
-              <p className="text-xs text-muted">Lật thẻ & nghe phát âm</p>
+              <p className="text-xs text-muted">Chọn từ cần ôn hoặc cả bộ</p>
             </div>
           </button>
 
@@ -294,14 +361,14 @@ export default function DeckDetail({
                 setComingSoonMsg('Thêm ít nhất 1 từ vựng để bắt đầu chế độ Học.');
                 return;
               }
-              onStartLearn();
+              setScopeModalMode('learn');
             }}
             className="flex items-center gap-3 rounded-md border border-ink/15 bg-surface px-4 py-3 text-left transition hover:border-ink"
           >
             <BookOpenCheck className="h-4 w-4 shrink-0 text-sage" />
             <div>
               <p className="text-sm font-semibold text-ink">Học</p>
-              <p className="text-xs text-muted">Trắc nghiệm & gõ từ</p>
+              <p className="text-xs text-muted">Lặp lại ngắt quãng & tùy chọn từ</p>
             </div>
           </button>
 
@@ -505,6 +572,7 @@ export default function DeckDetail({
           <div className="flex flex-wrap items-center gap-1.5">
             {[
               { id: 'all', label: 'Tất cả' },
+              { id: 'due', label: `Cần ôn hôm nay (${dueCount})` },
               { id: 'mastered', label: 'Đã thuộc' },
               { id: 'learning', label: 'Cần học lại' },
               { id: 'new', label: 'Chưa học' },
@@ -515,7 +583,9 @@ export default function DeckDetail({
                 onClick={() => setStatusFilter(tab.id)}
                 className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
                   statusFilter === tab.id
-                    ? 'border-ink bg-ink text-surface'
+                    ? tab.id === 'due'
+                      ? 'border-terracotta bg-terracotta text-surface'
+                      : 'border-ink bg-ink text-surface'
                     : 'border-ink/15 bg-surface text-muted hover:text-ink'
                 }`}
               >
@@ -542,13 +612,24 @@ export default function DeckDetail({
             </span>
           </label>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={toggleSelectMode}
               className="rounded-md border border-ink/15 bg-paper px-3 py-1.5 text-xs font-medium text-ink hover:border-ink/40"
             >
               Hủy
+            </button>
+            <button
+              type="button"
+              onClick={handleStudySelectedCards}
+              disabled={selectedIds.size === 0}
+              className="inline-flex items-center gap-1.5 rounded-md bg-sage px-3.5 py-1.5 text-xs font-medium text-surface transition hover:bg-sage/90 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <BookOpenCheck className="h-3.5 w-3.5" />
+              <span>
+                Học đã chọn{selectedIds.size > 0 ? ` (${selectedIds.size})` : ''}
+              </span>
             </button>
             <button
               type="button"
@@ -756,13 +837,24 @@ export default function DeckDetail({
                     )}
                   </div>
 
-                  {/* Status + Actions */}
+                  {/* Status + SRS Schedule + Actions */}
                   <div className="flex items-center justify-between gap-2 md:flex-col md:items-end">
-                    <span
-                      className={`inline-flex items-center rounded-sm border px-2 py-0.5 text-[11px] font-medium ${statusInfo.className}`}
-                    >
-                      {statusInfo.label}
-                    </span>
+                    {(() => {
+                      const reviewMeta = formatNextReviewLabel(card);
+                      const badgeStyle =
+                        reviewMeta.tone === 'terracotta'
+                          ? 'border-terracotta/30 bg-terracotta/10 text-terracotta'
+                          : reviewMeta.tone === 'sage'
+                            ? 'border-sage/30 bg-sage/10 text-sage'
+                            : statusInfo.className;
+                      return (
+                        <span
+                          className={`inline-flex items-center rounded-sm border px-2 py-0.5 text-[11px] font-medium ${badgeStyle}`}
+                        >
+                          {reviewMeta.label}
+                        </span>
+                      );
+                    })()}
 
                     <div className="flex items-center gap-1">
                       <button
@@ -813,6 +905,21 @@ export default function DeckDetail({
         isOpen={showImportModal}
         onClose={() => setShowImportModal(false)}
         onImport={(cards) => onBulkAddCards(deck.id, cards)}
+      />
+
+      <StudyScopeModal
+        isOpen={Boolean(scopeModalMode)}
+        mode={scopeModalMode || 'learn'}
+        deck={deck}
+        onClose={() => setScopeModalMode(null)}
+        onStart={({ mode, scope, cardIds }) => {
+          setScopeModalMode(null);
+          if (mode === 'flashcard') {
+            onStartFlashcard({ scope, cardIds });
+          } else {
+            onStartLearn({ scope, cardIds });
+          }
+        }}
       />
     </main>
   );

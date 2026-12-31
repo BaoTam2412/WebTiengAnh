@@ -24,6 +24,10 @@ create table if not exists public.cards (
   definition text not null,
   example text not null default '',
   status text not null default 'new' check (status in ('new', 'learning', 'mastered')),
+  srs_level integer not null default 0,
+  next_review_at timestamptz,
+  last_reviewed_at timestamptz,
+  lapse_count integer not null default 0,
   position integer not null default 0,
   created_at timestamptz not null default now()
 );
@@ -37,6 +41,9 @@ create index if not exists idx_cards_deck_position
 
 create index if not exists idx_cards_user_id
   on public.cards (user_id);
+
+create index if not exists idx_cards_user_next_review
+  on public.cards (user_id, next_review_at);
 
 -- 4. Cấp quyền truy cập bảng cho role authenticated + Bật Row Level Security (RLS)
 grant usage on schema public to authenticated;
@@ -174,3 +181,10 @@ create policy "folders_delete_own"
   on public.folders for delete
   to authenticated
   using ((select auth.uid()) = user_id);
+
+-- 9. Bổ sung cột Lặp lại ngắt quãng (SRS) cho bảng cards đã tồn tại (an toàn khi chạy lại nhiều lần)
+alter table public.cards
+  add column if not exists srs_level integer not null default 0,
+  add column if not exists next_review_at timestamptz,
+  add column if not exists last_reviewed_at timestamptz,
+  add column if not exists lapse_count integer not null default 0;

@@ -51,22 +51,43 @@ function validateFlashcardProgress(saved, cards) {
   };
 }
 
-export default function FlashcardMode({ userId, deck, onExit, onUpdateCardStatus }) {
+export default function FlashcardMode({
+  userId,
+  deck,
+  studyScope = null,
+  onExit,
+  onUpdateCardStatus,
+  onReviewCard,
+}) {
   const initialSaved = useMemo(
     () =>
-      validateFlashcardProgress(
-        loadLocalProgress(userId, deck.id, 'flashcard'),
-        deck.cards
-      ),
+      studyScope
+        ? null
+        : validateFlashcardProgress(
+            loadLocalProgress(userId, deck.id, 'flashcard'),
+            deck.cards
+          ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
 
+  const initialScopedIds = useMemo(() => {
+    if (studyScope?.cardIds && studyScope.cardIds.length > 0) {
+      const idSet = new Set(studyScope.cardIds);
+      const matched = deck.cards.filter((c) => idSet.has(c.id)).map((c) => c.id);
+      if (matched.length > 0) return matched;
+    }
+    return deck.cards.map((c) => c.id);
+  }, [deck.cards, studyScope]);
+
   const [onlyUnmastered, setOnlyUnmastered] = useState(
-    () => initialSaved?.onlyUnmastered || false
+    () =>
+      initialSaved?.onlyUnmastered ||
+      studyScope?.scope === 'unmastered' ||
+      false
   );
   const [queueIds, setQueueIds] = useState(
-    () => initialSaved?.queueIds || deck.cards.map((c) => c.id)
+    () => initialSaved?.queueIds || initialScopedIds
   );
   const [currentIndex, setCurrentIndex] = useState(
     () => initialSaved?.currentIndex || 0
@@ -163,7 +184,15 @@ export default function FlashcardMode({ userId, deck, onExit, onUpdateCardStatus
         return;
       }
       hasInteractedRef.current = true;
-      onUpdateCardStatus(deck.id, currentCard.id, status);
+      if (onReviewCard) {
+        onReviewCard(
+          deck.id,
+          currentCard.id,
+          status === 'mastered' ? 'good' : 'again'
+        );
+      } else {
+        onUpdateCardStatus(deck.id, currentCard.id, status);
+      }
       if (currentIndex < queueCards.length - 1) {
         setCurrentIndex((prev) => prev + 1);
         setIsFlipped(false);
@@ -178,6 +207,7 @@ export default function FlashcardMode({ userId, deck, onExit, onUpdateCardStatus
       currentIndex,
       deck.id,
       hasFlippedCurrent,
+      onReviewCard,
       onUpdateCardStatus,
       queueCards.length,
     ]
@@ -196,6 +226,7 @@ export default function FlashcardMode({ userId, deck, onExit, onUpdateCardStatus
 
   // Đồng bộ tiến trình mới hơn từ Supabase nếu có
   useEffect(() => {
+    if (studyScope) return undefined;
     let cancelled = false;
     loadCloudProgress(userId, deck.id, 'flashcard').then((cloud) => {
       if (cancelled || hasInteractedRef.current) return;

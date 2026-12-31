@@ -10,10 +10,12 @@ import {
   X,
 } from 'lucide-react';
 import { buildDeckPath } from '../../utils/router';
+import { getDeckDueCounts } from '../../utils/srs';
 
 const SORT_OPTIONS = [
   { id: 'title-asc', label: 'Tiêu đề (A → Z)' },
   { id: 'title-desc', label: 'Tiêu đề (Z → A)' },
+  { id: 'due', label: 'Cần ôn trước' },
   { id: 'recent', label: 'Vừa mở gần đây' },
 ];
 
@@ -73,6 +75,11 @@ export default function FolderView({
     });
 
     return [...matched].sort((a, b) => {
+      if (sortBy === 'due') {
+        const dueA = getDeckDueCounts(a.cards).dueCount;
+        const dueB = getDeckDueCounts(b.cards).dueCount;
+        if (dueB !== dueA) return dueB - dueA;
+      }
       if (sortBy === 'title-asc') {
         return a.title.localeCompare(b.title, 'vi', {
           numeric: true,
@@ -216,6 +223,7 @@ export default function FolderView({
             const mastered = deck.cards.filter(
               (c) => c.status === 'mastered'
             ).length;
+            const { dueCount } = getDeckDueCounts(deck.cards);
             const progress = total > 0 ? Math.round((mastered / total) * 100) : 0;
 
             return (
@@ -277,11 +285,19 @@ export default function FolderView({
                 </div>
 
                 <div className="mt-6 border-t border-ink/10 pt-3.5">
-                  <div className="mb-2 flex items-center justify-between text-xs">
+                  <div className="mb-2 flex items-center justify-between gap-2 text-xs">
                     <span className="font-medium text-ink">
                       {total} từ • Đã thuộc {mastered}
                     </span>
-                    <span className="font-medium text-sage">{progress}%</span>
+                    {total > 0 && dueCount > 0 ? (
+                      <span className="font-medium text-terracotta">
+                        Cần ôn: {dueCount} từ
+                      </span>
+                    ) : (
+                      <span className="font-medium text-sage">
+                        {total > 0 ? 'Đã xong lịch ôn' : `${progress}%`}
+                      </span>
+                    )}
                   </div>
                   <div className="h-1 w-full bg-ink/10">
                     <div
